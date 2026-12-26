@@ -7,8 +7,13 @@ namespace Leve.Core;
 /// <param name="Duration">Seconds, or null when the file doesn't say (some screen recordings).</param>
 /// <param name="HdrTransfer">The HDR curve (smpte2084 or arib-std-b67), or null for ordinary video.</param>
 /// <param name="AudioChannels">0 when there is no sound.</param>
-public sealed record VideoInfo(int Index, int Width, int Height, double Fps, double? Duration, string? HdrTransfer, int AudioChannels)
+/// <param name="Sideways">Stored lying on its side, to be turned a quarter when shown.</param>
+public sealed record VideoInfo(int Index, int Width, int Height, double Fps, double? Duration, string? HdrTransfer, int AudioChannels, bool Sideways = false)
 {
+    /// <summary>The picture's size as seen: phones often store upright videos lying on their side.</summary>
+    public int SeenWidth => Sideways ? Height : Width;
+    public int SeenHeight => Sideways ? Width : Height;
+
     public static VideoInfo Parse(string ffprobeJson)
     {
         using var doc = JsonDocument.Parse(ffprobeJson);
@@ -28,8 +33,13 @@ public sealed record VideoInfo(int Index, int Width, int Height, double Fps, dou
             Number(Text(format, "duration")) ?? Number(Text(video, "duration")),
             transfer is "smpte2084" or "arib-std-b67" ? transfer : null,
             audio.ValueKind == JsonValueKind.Undefined ? 0
-                : audio.TryGetProperty("channels", out var c) && c.TryGetInt32(out var n) && n > 0 ? n : 2);
+                : audio.TryGetProperty("channels", out var c) && c.TryGetInt32(out var n) && n > 0 ? n : 2,
+            IsSideways(video));
     }
+
+    private static bool IsSideways(JsonElement stream) =>
+        stream.TryGetProperty("side_data_list", out var list) && list.EnumerateArray().Any(d =>
+            d.TryGetProperty("rotation", out var r) && r.TryGetDouble(out var degrees) && Math.Abs(Math.Round(degrees / 90)) % 2 == 1);
 
     private static bool IsCover(JsonElement stream) =>
         stream.TryGetProperty("disposition", out var d) && d.TryGetProperty("attached_pic", out var p) && p.GetInt32() == 1;

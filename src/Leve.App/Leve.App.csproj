@@ -21,6 +21,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <!-- The editor's sound, through Windows' own audio (WinMM). MIT. -->
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
     <ProjectReference Include="..\Leve.Core\Leve.Core.csproj" />
     <Resource Include="Assets\Fonts\*.ttf" />
     <Resource Include="Assets\Leve.ico" />

@@ -18,13 +18,23 @@ Drop videos on the window (or right-click one, **Send to**, **Leve**), pick how 
 - If the result would be bigger than the original, it isn't kept and Leve says so.
 - The result has one picture and one sound track: subtitles and extra sound tracks are left out.
 
+## Cutting and cropping
+
+Press **Edit** on a video in the list.
+
+- **Keep only some parts.** Play to where a part starts and press **Start a part here** (or K), then **End the part here**. Or type the times: 1:00 to 5:00, then 8:00 to 15:00. The parts are joined in order, and what's between them is left out. **Play the result** shows it before you save.
+- **Crop.** Pick a shape and drag the frame over the picture.
+- **Save video** makes `name-edited.mp4`; **Save only the sound** makes `name-sound.mp3`. With parts picked, both keep only those.
+
+The space bar plays and stops, the arrow keys move a second (with Shift, a tenth).
+
 ## Building it
 
 | Where | What |
 | --- | --- |
-| `src/Leve.Core` | Compression plans, running ffmpeg, the update check. Builds and tests on any OS. |
-| `src/Leve.App` | The window (WPF, .NET 8). |
+| `src/Leve.Core` | Compression plans, cuts and crops, running ffmpeg, the update check. Builds and tests on any OS. |
+| `src/Leve.App` | The windows (WPF, .NET 8). |
 | `tests/Leve.Core.Tests` | `dotnet test tests/Leve.Core.Tests`: compresses real videos, so it needs ffmpeg on the PATH. |
 | `build/` | The installer, its test, the artwork script and third-party notices. |
 
-Every push builds, installs and tries Leve on Windows. A push to the default branch also publishes a release.
+Every push builds, installs and tries Leve on Windows. A push to the default branch also publishes a release, unless its message says `[no release]`.

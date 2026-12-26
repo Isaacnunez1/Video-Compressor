@@ -74,8 +74,9 @@ jobs:
           name: screenshots
           path: ${{ runner.temp }}/installed-pictures
 
+      # Put [no release] in the commit message to only build, test and picture it.
       - name: Publish release
-        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+        if: github.event_name == 'push' && github.ref_name == github.event.repository.default_branch && !contains(github.event.head_commit.message, '[no release]')
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}

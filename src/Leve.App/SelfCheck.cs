@@ -19,7 +19,7 @@ internal static class SelfCheck
             Directory.CreateDirectory(pictures);
             window.Show();
             await Task.Delay(1500);
-            Picture(window, Path.Combine(pictures, "1-empty.png"));
+            Picture(window.Root, Path.Combine(pictures, "1-empty.png"));
 
             var notVideo = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(video))!, "notes.mp4");
             File.WriteAllText(notVideo, "not a video");
@@ -30,17 +30,18 @@ internal static class SelfCheck
             var run = window.RunQueueAsync();
             var deadline = DateTime.UtcNow.AddMinutes(4);
             while (window.Videos[0].Progress < 0.6 && !run.IsCompleted && DateTime.UtcNow < deadline) await Task.Delay(50);
-            Picture(window, Path.Combine(pictures, "2-working.png"));
+            Picture(window.Root, Path.Combine(pictures, "2-working.png"));
             await run.WaitAsync(TimeSpan.FromMinutes(4));
             await Task.Delay(300);
-            Picture(window, Path.Combine(pictures, "3-done.png"));
+            Picture(window.Root, Path.Combine(pictures, "3-done.png"));
 
             var (first, second) = (window.Videos[0], window.Videos[1]);
             if (first.State != VideoState.Done) throw new InvalidOperationException($"The video wasn't compressed: {first.Note}");
             var size = new FileInfo(first.Output!).Length;
             if (size is < 1_000_000 or > 2_000_000) throw new InvalidOperationException($"Asked for under 2 MB, got {size} bytes.");
             if (second.State != VideoState.Failed) throw new InvalidOperationException($"A text file was taken for a video: {second.Note}");
-            File.WriteAllText(result, $"OK: {first.Note} / {second.Note}");
+            var edited = await CheckEditorAsync(window, video, pictures);
+            File.WriteAllText(result, $"OK: {first.Note} / {second.Note} / {edited}");
             code = 0;
         }
         catch (Exception e)
@@ -50,10 +51,38 @@ internal static class SelfCheck
         Application.Current.Shutdown(code);
     }
 
-    private static void Picture(MainWindow window, string file)
+    /// <summary>Cuts and crops the 15-second test video through the real editor, and saves its sound.</summary>
+    private static async Task<string> CheckEditorAsync(MainWindow window, string video, string pictures)
     {
-        window.UpdateLayout();
-        var root = window.Root;
+        var editor = window.OpenEditor(video);
+        await editor.Opened.WaitAsync(TimeSpan.FromSeconds(30));
+        await Task.Delay(1500);
+        editor.PlayOrStop();
+        await Task.Delay(3000);
+        var played = editor.Player!.Position;
+        editor.PlayOrStop();
+        if (played is < 1 or > 4) throw new InvalidOperationException($"Playing for 3 seconds got to {played:0.0}.");
+
+        editor.AddPart("0:01", "0:05");
+        editor.AddPart("0:08", "0:14");
+        editor.Crop("1:1");
+        editor.Player.Show(9);
+        await Task.Delay(1500);
+        Picture(editor.Root, Path.Combine(pictures, "4-editor.png"));
+        await editor.SaveAsync(soundOnly: false).WaitAsync(TimeSpan.FromMinutes(3));
+        Picture(editor.Root, Path.Combine(pictures, "5-saved.png"));
+        var tools = Leve.Core.Compressor.Find(AppContext.BaseDirectory);
+        var info = await tools.ProbeAsync(editor.Saved ?? throw new InvalidOperationException($"Not saved: {editor.Status.Text}"));
+        if (info.Width != info.Height || info.Duration is not (> 9.9 and < 10.2)) throw new InvalidOperationException($"Expected 10 square seconds, got {info}.");
+        await editor.SaveAsync(soundOnly: true).WaitAsync(TimeSpan.FromMinutes(1));
+        if (!editor.Saved!.EndsWith("-sound.mp3")) throw new InvalidOperationException($"No sound saved: {editor.Status.Text}");
+        editor.Close();
+        return $"played to {played:0.0} s, cut to {info.Duration:0.0} s, {info.Width}x{info.Height}, {Path.GetFileName(editor.Saved)}";
+    }
+
+    private static void Picture(FrameworkElement root, string file)
+    {
+        root.UpdateLayout();
         var bitmap = new RenderTargetBitmap((int)(root.ActualWidth * 2), (int)(root.ActualHeight * 2), 192, 192, PixelFormats.Pbgra32);
         bitmap.Render(root);
         var png = new PngBitmapEncoder { Frames = { BitmapFrame.Create(bitmap) } };

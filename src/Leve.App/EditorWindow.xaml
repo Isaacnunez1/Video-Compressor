@@ -1,0 +1,91 @@
+<Window x:Class="Leve.App.EditorWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Width="1120" Height="760" MinWidth="900" MinHeight="560"
+        Background="{StaticResource Ink}" WindowStartupLocation="CenterScreen"
+        Icon="pack://application:,,,/Assets/Leve.ico" UseLayoutRounding="True"
+        TextOptions.TextFormattingMode="Display" PreviewKeyDown="Window_PreviewKeyDown" Closing="Window_Closing">
+    <DockPanel x:Name="Root" Background="{StaticResource Ink}">
+
+        <Border DockPanel.Dock="Bottom" Background="{StaticResource PanelRaised}" BorderBrush="{StaticResource Hairline}" BorderThickness="0,1,0,0" Padding="28,14">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="20,0,0,0">
+                    <Button x:Name="ShowButton" Content="Show in folder" Style="{StaticResource GhostButton}" Margin="0,0,10,0" Visibility="Collapsed" Click="Show_Click" />
+                    <Button x:Name="SoundButton" Content="Save only the sound" Style="{StaticResource GhostButton}" Margin="0,0,10,0" Click="SaveSound_Click" />
+                    <Button x:Name="SaveButton" Content="Save video" Style="{StaticResource GoldButton}" MinWidth="150" Padding="20,11" Click="SaveVideo_Click" />
+                </StackPanel>
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="Status" Style="{StaticResource BodyText}" AutomationProperties.LiveSetting="Polite" />
+                    <ProgressBar x:Name="Progress" Style="{StaticResource Meter}" Margin="0,8,0,0" Visibility="Collapsed" AutomationProperties.Name="Saving" />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Border DockPanel.Dock="Right" Width="330" BorderBrush="{StaticResource Hairline}" BorderThickness="1,0,0,0">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Focusable="False">
+                <StackPanel x:Name="Side" Margin="22,20,18,14" IsEnabled="False">
+                    <TextBlock Text="Parts to keep" Style="{StaticResource H2}" />
+                    <TextBlock x:Name="PartsNote" Style="{StaticResource Small}" Margin="0,0,0,10" />
+                    <ItemsControl x:Name="PartList" Focusable="False">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button DockPanel.Dock="Right" Content="Remove" Style="{StaticResource LinkButton}" VerticalAlignment="Center" Margin="10,0,0,0" Click="RemovePart_Click" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions><ColumnDefinition /><ColumnDefinition Width="Auto" /><ColumnDefinition /></Grid.ColumnDefinitions>
+                                        <TextBox Text="{Binding From, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}" Padding="8,6" AcceptsReturn="False" TextWrapping="NoWrap"
+                                                 VerticalScrollBarVisibility="Hidden" AutomationProperties.Name="Keep from" />
+                                        <TextBlock Grid.Column="1" Text="to" Style="{StaticResource Small}" Margin="8,0" VerticalAlignment="Center" />
+                                        <TextBox Grid.Column="2" Text="{Binding To, UpdateSourceTrigger=PropertyChanged}" Style="{StaticResource Field}" Padding="8,6" AcceptsReturn="False" TextWrapping="NoWrap"
+                                                 VerticalScrollBarVisibility="Hidden" AutomationProperties.Name="Keep to" />
+                                    </Grid>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Content="Type in a part" Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Padding="12,6" Click="AddPart_Click" />
+
+                    <TextBlock Text="Crop" Style="{StaticResource H2}" Margin="0,24,0,4" />
+                    <TextBlock Text="Pick a shape, then drag the frame or its corners." Style="{StaticResource Small}" Margin="0,0,0,8" />
+                    <UniformGrid x:Name="Shapes" Columns="2" ButtonBase.Click="Shape_Click">
+                        <UniformGrid.Resources>
+                            <Style TargetType="RadioButton" BasedOn="{StaticResource Choice}"><Setter Property="Margin" Value="0,0,6,6" /></Style>
+                        </UniformGrid.Resources>
+                        <RadioButton GroupName="Shape" Tag="" IsChecked="True"><TextBlock Text="No crop" Style="{StaticResource Strong}" /></RadioButton>
+                        <RadioButton GroupName="Shape" Tag="free"><TextBlock Text="Any shape" Style="{StaticResource Strong}" /></RadioButton>
+                        <RadioButton GroupName="Shape" Tag="16:9"><TextBlock Text="Wide 16:9" Style="{StaticResource Strong}" /></RadioButton>
+                        <RadioButton GroupName="Shape" Tag="9:16"><TextBlock Text="Tall 9:16" Style="{StaticResource Strong}" /></RadioButton>
+                        <RadioButton GroupName="Shape" Tag="1:1"><TextBlock Text="Square 1:1" Style="{StaticResource Strong}" /></RadioButton>
+                        <RadioButton GroupName="Shape" Tag="4:5"><TextBlock Text="Post 4:5" Style="{StaticResource Strong}" /></RadioButton>
+                    </UniformGrid>
+
+                    <CheckBox x:Name="Lighter" Style="{StaticResource Switch}" Margin="0,18,0,0">
+                        <StackPanel>
+                            <TextBlock Text="Also make it lighter" Style="{StaticResource Strong}" />
+                            <TextBlock Text="With the size and quality picked in Leve's main window. Off keeps high quality." Style="{StaticResource Small}" />
+                        </StackPanel>
+                    </CheckBox>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <DockPanel Margin="28,20,28,16">
+            <StackPanel x:Name="Controls" DockPanel.Dock="Bottom" IsEnabled="False">
+                <local:Timeline x:Name="Line" xmlns:local="clr-namespace:Leve.App" Margin="0,14,0,8" Cursor="Hand" ToolTip="Click or drag to move through the video" />
+                <DockPanel>
+                    <Button x:Name="MarkButton" DockPanel.Dock="Right" Style="{StaticResource GoldButton}" MinWidth="190" Click="Mark_Click" ToolTip="Or press K" />
+                    <StackPanel Orientation="Horizontal">
+                        <Button x:Name="PlayButton" Content="Play" Style="{StaticResource GhostButton}" MinWidth="76" Click="Play_Click" ToolTip="Or press the space bar" />
+                        <Button x:Name="ResultButton" Content="Play the result" Style="{StaticResource GhostButton}" Margin="8,0,0,0" Click="PlayResult_Click" ToolTip="Only the parts you keep" />
+                        <TextBlock x:Name="Clock" Style="{StaticResource Strong}" VerticalAlignment="Center" Margin="16,0,0,0" />
+                    </StackPanel>
+                </DockPanel>
+            </StackPanel>
+            <Viewbox>
+                <Grid x:Name="Stage">
+                    <Image x:Name="Screen" Stretch="None" />
+                </Grid>
+            </Viewbox>
+        </DockPanel>
+    </DockPanel>
+</Window>

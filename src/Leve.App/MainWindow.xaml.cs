@@ -26,11 +26,7 @@ public partial class MainWindow : Window
         UpdateStatus.Text = $"Leve by Noctera · Version {Updater.Current}";
         Videos.CollectionChanged += (_, _) => Refresh();
         MaxHeight = SystemParameters.WorkArea.Height;
-        SourceInitialized += (_, _) =>
-        {
-            var dark = 1;
-            _ = DwmSetWindowAttribute(new WindowInteropHelper(this).Handle, 20 /* dark title bar */, ref dark, sizeof(int));
-        };
+        DarkTitle(this);
         // Windows is shutting down or an installer needs Leve closed: go without asking.
         Application.Current.SessionEnding += (_, _) => StopAll();
         Refresh();
@@ -81,8 +77,24 @@ public partial class MainWindow : Window
 
     private void Show_Click(object sender, RoutedEventArgs e)
     {
-        if (((FrameworkElement)sender).DataContext is QueuedVideo { Output: { } output })
-            Process.Start("explorer.exe", $"/select,\"{output}\"")?.Dispose();
+        if (((FrameworkElement)sender).DataContext is QueuedVideo { Output: { } output }) ShowInFolder(output);
+    }
+
+    public static void ShowInFolder(string file) => Process.Start("explorer.exe", $"/select,\"{file}\"")?.Dispose();
+
+    private void Edit_Click(object sender, RoutedEventArgs e)
+    {
+        if (((FrameworkElement)sender).DataContext is QueuedVideo video) OpenEditor(video.Source);
+    }
+
+    /// <summary>The editor for a video: the one already open for it, or a new one.</summary>
+    public EditorWindow OpenEditor(string file)
+    {
+        var editor = Application.Current.Windows.OfType<EditorWindow>().FirstOrDefault(w => w.Source == file)
+            ?? new EditorWindow(file, _compressor, ReadOptions);
+        editor.Show();
+        editor.Activate();
+        return editor;
     }
 
     // ---- Compressing ----
@@ -229,7 +241,7 @@ public partial class MainWindow : Window
         try
         {
             var installer = await Updater.DownloadAsync(update, new Progress<double>(p => UpdateProgress.Value = p));
-            if (_running) UpdateStatus.Text = "Downloaded. Update again once your videos are done.";
+            if (_running || Application.Current.Windows.OfType<EditorWindow>().Any()) UpdateStatus.Text = "Downloaded. Finish your videos and close the editor, then press Update again.";
             else
             {
                 Updater.RunInstaller(installer);
@@ -246,9 +258,15 @@ public partial class MainWindow : Window
         Refresh();
     }
 
+    public static void DarkTitle(Window window) => window.SourceInitialized += (_, _) =>
+    {
+        var dark = 1;
+        _ = DwmSetWindowAttribute(new WindowInteropHelper(window).Handle, 20 /* dark title bar */, ref dark, sizeof(int));
+    };
+
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(IntPtr window, int attribute, ref int value, int size);
 
     [DllImport("kernel32.dll")]
-    private static extern uint SetThreadExecutionState(uint flags);
+    public static extern uint SetThreadExecutionState(uint flags);
 }

@@ -18,60 +18,51 @@ public sealed class Compressor(string ffmpeg = "ffmpeg", string ffprobe = "ffpro
     }
 
     /// <summary>"holiday.mov" → "holiday-compressed.mp4" beside it, or "-compressed-2" if that is taken.</summary>
-    public static string OutputFor(string source)
+    public static string OutputFor(string source, string ending = "compressed", string type = ".mp4")
     {
-        var stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(source))!, Path.GetFileNameWithoutExtension(source) + "-compressed");
-        var candidate = stem + ".mp4";
-        for (var n = 2; File.Exists(candidate); n++) candidate = $"{stem}-{n}.mp4";
+        var stem = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(source))!, Path.GetFileNameWithoutExtension(source) + "-" + ending);
+        var candidate = stem + type;
+        for (var n = 2; File.Exists(candidate); n++) candidate = $"{stem}-{n}{type}";
         return candidate;
     }
 
-    /// <summary>Compresses <paramref name="source"/> into an MP4. The output only appears once everything went well.</summary>
-    public async Task CompressAsync(string source, string output, Options options, IProgress<double>? progress = null, CancellationToken cancel = default)
+    /// <summary>
+    /// Compresses <paramref name="source"/>, or the parts of it in <paramref name="edit"/>, into an MP4.
+    /// The output only appears once everything went well.
+    /// </summary>
+    public async Task CompressAsync(string source, string output, Options options, IProgress<double>? progress = null, CancellationToken cancel = default, Edit? edit = null)
     {
-        source = Path.GetFullPath(source);
-        output = Path.GetFullPath(output);
-        if (File.Exists(output)) throw new CompressException("There is already a file with that name.");
-        if (!File.Exists(source)) throw new CompressException("The video isn't there any more. Was it moved?");
-        var info = await ProbeAsync(source, cancel);
+        (source, var info, edit) = await PrepareAsync(source, output, edit, cancel);
         var before = new FileInfo(source).Length;
         var limit = options.SizeMb * 1e6;
-        if (before <= limit) throw new CompressException(Say($"Already under {options.SizeMb:0.##} MB, so there's nothing to do."));
-        var plan = options.SizeMb is null ? null : SizePlan.For(info, options);
+        if (edit.IsNone && before <= limit) throw new CompressException(Say($"Already under {options.SizeMb:0.##} MB, so there's nothing to do."));
+        var result = After(info, edit);
+        var plan = options.SizeMb is null ? null : SizePlan.For(result, options);
+        // A short piece of a video has room to spare: more than the original's own bitrate would only waste it.
+        if (plan is not null && info.Duration is { } whole) plan = plan with { VideoKbps = Math.Min(plan.VideoKbps, before * 8 / 1000.0 / whole) };
 
-        List<string> input =
-        [
-            "-i", source, "-map", $"0:{info.Index}", "-vf", Filter(info, options, plan?.MaxHeight ?? options.MaxHeight),
-            "-c:v", options.Codec == Codec.H264 ? "libx264" : "libx265", "-preset", "medium",
-        ];
-        if (options.Codec == Codec.H265) input.AddRange(["-tag:v", "hvc1"]); // Apple's players need this tag
+        var look = Filter(info, options, edit.Crop, plan?.MaxHeight ?? options.MaxHeight);
+        List<string> encode = ["-c:v", options.Codec == Codec.H264 ? "libx264" : "libx265", "-preset", "medium"];
+        if (options.Codec == Codec.H265) encode.AddRange(["-tag:v", "hvc1"]); // Apple's players need this tag
         List<string> sound = [];
         if (info.AudioChannels > 0)
         {
-            sound.AddRange(["-map", "0:a:0", "-c:a", "aac", "-b:a", $"{plan?.AudioKbps ?? AudioKbps}k"]);
+            sound.AddRange(["-c:a", "aac", "-b:a", $"{plan?.AudioKbps ?? AudioKbps}k"]);
             if (info.AudioChannels > 2) sound.AddRange(["-ac", "2"]);
         }
 
-        // Beside the output, so the last step is only a rename on the same disk.
-        var work = Path.Combine(Path.GetDirectoryName(output)!, ".leve-" + Guid.NewGuid().ToString("N")[..8]);
-        try
+        await IntoAsync(output, async partial =>
         {
-            try
-            {
-                Directory.CreateDirectory(work).Attributes |= FileAttributes.Hidden;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                throw new CompressException("Windows doesn't let Leve save in this video's folder. Copy the video somewhere else, such as Videos, and try again.");
-            }
-            var partial = Path.Combine(work, "out.mp4");
+            var work = Path.GetDirectoryName(partial)!;
+            List<string> picture = [.. Read(source, info, edit, look, false), .. encode];
+            List<string> both = [.. Read(source, info, edit, look, info.AudioChannels > 0), .. encode];
             List<string> finish = [.. sound, "-movflags", "+faststart", partial];
 
             if (plan is null)
             {
                 List<string> rate = ["-crf", Say($"{options.Crf}")];
                 if (options.Codec == Codec.H265) rate.AddRange(["-x265-params", "log-level=error"]);
-                await RunAsync([.. input, .. rate, .. finish], work, info.Duration, 0, 1, progress, cancel);
+                await RunAsync([.. both, .. rate, .. finish], work, result.Duration, 0, 1, progress, cancel);
             }
             else
             {
@@ -85,10 +76,10 @@ public sealed class Compressor(string ffmpeg = "ffmpeg", string ffprobe = "ffpro
                     rate.AddRange(options.Codec == Codec.H265
                         ? ["-x265-params", $"log-level=error:pass={number}:stats=x265.log"]
                         : ["-x264-params", $"pass={number}:stats=x264.log" + (number == 1 ? ":ref=1:me=dia:subme=2:trellis=0:8x8dct=0" : "")]);
-                    return RunAsync([.. input, .. rate, .. target], work, info.Duration, (number - 1) / 2.0, 0.5, progress, cancel);
+                    return RunAsync([.. number == 1 ? picture : both, .. rate, .. target], work, result.Duration, (number - 1) / 2.0, 0.5, progress, cancel);
                 }
 
-                await Pass(1, ["-an", "-f", "null", "-"]);
+                await Pass(1, ["-f", "null", "-"]);
                 for (var attempt = 1; ; attempt++)
                 {
                     await Pass(2, finish);
@@ -99,8 +90,86 @@ public sealed class Compressor(string ffmpeg = "ffmpeg", string ffprobe = "ffpro
                 }
             }
 
-            if (new FileInfo(partial).Length >= before)
+            if (edit.IsNone && new FileInfo(partial).Length >= before)
                 throw new CompressException("Already well compressed: the result would be bigger. Try a smaller quality, a lower resolution or an exact size.");
+        });
+    }
+
+    /// <summary>Saves only the sound, or the sound of the parts in <paramref name="edit"/>, as an MP3.</summary>
+    public async Task SaveSoundAsync(string source, string output, Edit? edit = null, IProgress<double>? progress = null, CancellationToken cancel = default)
+    {
+        (source, var info, edit) = await PrepareAsync(source, output, edit, cancel);
+        if (info.AudioChannels == 0) throw new CompressException("This video has no sound.");
+        await IntoAsync(output, partial => RunAsync([.. Read(source, info, edit, null, true), "-c:a", "libmp3lame", "-q:a", "2", "-ac", info.AudioChannels == 1 ? "1" : "2", partial],
+            Path.GetDirectoryName(partial)!, After(info, edit).Duration, 0, 1, progress, cancel));
+    }
+
+    private async Task<(string Source, VideoInfo Info, Edit Edit)> PrepareAsync(string source, string output, Edit? edit, CancellationToken cancel)
+    {
+        if (File.Exists(output)) throw new CompressException("There is already a file with that name.");
+        source = Path.GetFullPath(source);
+        if (!File.Exists(source)) throw new CompressException("The video isn't there any more. Was it moved?");
+        var info = await ProbeAsync(source, cancel);
+        edit ??= Edit.None;
+        var parts = Edit.Tidy(edit.Parts, info.Duration);
+        if (parts.Count == 0 && edit.Parts.Count > 0) throw new CompressException("Those parts are outside the video.");
+        return (source, info, edit with { Parts = parts });
+    }
+
+    /// <summary>What the video is once edited.</summary>
+    private static VideoInfo After(VideoInfo info, Edit edit) => info with
+    {
+        Width = (int)(info.SeenWidth * (edit.Crop?.Width ?? 1)),
+        Height = (int)(info.SeenHeight * (edit.Crop?.Height ?? 1)),
+        Sideways = false,
+        Duration = edit.Parts.Count > 0 ? edit.Parts.Sum(p => p.Length) : info.Duration,
+    };
+
+    /// <summary>The arguments that open the video, take the parts to keep, join them and pick the streams for the output.</summary>
+    /// <param name="look">The filter for the picture; null leaves the picture out.</param>
+    private static List<string> Read(string source, VideoInfo info, Edit edit, string? look, bool sound)
+    {
+        List<string> arguments = [];
+        // Each part is opened by itself, starting there: what is skipped is never decoded.
+        // With many parts, fewer threads for each keeps the memory they take in check.
+        foreach (var part in edit.Parts) arguments.AddRange([.. edit.Parts.Count > 6 ? new[] { "-threads", "2" } : [], "-ss", Say($"{part.From:0.###}"), "-t", Say($"{part.Length:0.###}"), "-i", source]);
+        if (edit.Parts.Count == 0) arguments.AddRange(["-i", source]);
+
+        var count = Math.Max(edit.Parts.Count, 1);
+        string picture = $"[0:{info.Index}]", audio = "[0:a:0]", join = "";
+        if (count > 1)
+        {
+            join = string.Concat(Enumerable.Range(0, count).Select(i => (look is null ? "" : $"[{i}:{info.Index}]") + (sound ? $"[{i}:a:0]" : "")))
+                + $"concat=n={count}:v={(look is null ? 0 : 1)}:a={(sound ? 1 : 0)}" + (look is null ? "" : "[v]") + (sound ? "[a]" : "") + ";";
+            (picture, audio) = ("[v]", "[a]");
+        }
+        arguments.AddRange(["-filter_complex", join + string.Join(";", new[]
+        {
+            look is null ? null : $"{picture}{look}[picture]",
+            sound ? $"{audio}anull[sound]" : null,
+        }.OfType<string>())]);
+        if (look is not null) arguments.AddRange(["-map", "[picture]"]);
+        if (sound) arguments.AddRange(["-map", "[sound]"]);
+        return arguments;
+    }
+
+    /// <summary>Has <paramref name="make"/> write to a hidden folder beside the output, and moves the result into place once it is whole.</summary>
+    private static async Task IntoAsync(string output, Func<string, Task> make)
+    {
+        output = Path.GetFullPath(output);
+        var work = Path.Combine(Path.GetDirectoryName(output)!, ".leve-" + Guid.NewGuid().ToString("N")[..8]);
+        try
+        {
+            try
+            {
+                Directory.CreateDirectory(work).Attributes |= FileAttributes.Hidden;
+            }
+            catch (UnauthorizedAccessException)
+            {
+                throw new CompressException("Windows doesn't let Leve save in this video's folder. Copy the video somewhere else, such as Videos, and try again.");
+            }
+            var partial = Path.Combine(work, "out" + Path.GetExtension(output));
+            await make(partial);
             File.Move(partial, output);
         }
         finally
@@ -109,6 +178,9 @@ public sealed class Compressor(string ffmpeg = "ffmpeg", string ffprobe = "ffpro
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // a virus scanner may still hold a file
         }
     }
+
+    /// <summary>Starts ffmpeg writing raw pictures or sound to its output, for playing in the editor.</summary>
+    public Process StartReading(IEnumerable<string> arguments) => Start(ffmpeg, ["-nostdin", "-loglevel", "quiet", .. arguments, "pipe:1"], null);
 
     public async Task<VideoInfo> ProbeAsync(string source, CancellationToken cancel = default)
     {
@@ -123,12 +195,13 @@ public sealed class Compressor(string ffmpeg = "ffmpeg", string ffprobe = "ffpro
         return VideoInfo.Parse(json);
     }
 
-    private static string Filter(VideoInfo info, Options options, int? maxHeight)
+    private static string Filter(VideoInfo info, Options options, CropBox? crop, int? maxHeight)
     {
         // ffmpeg has already turned phone videos upright here, so iw and ih are as seen.
         // Never enlarges, and keeps both sides even, as the encoders require.
         var limit = maxHeight ?? 100000;
-        var scale = $"scale=w='if(gte(iw,ih),-2,trunc(min(iw,{limit})/2)*2)':h='if(gte(iw,ih),trunc(min(ih,{limit})/2)*2,-2)'";
+        var scale = (crop is null ? "" : Say($"crop=w='max(2,trunc(iw*{crop.Width:0.#####}/2)*2)':h='max(2,trunc(ih*{crop.Height:0.#####}/2)*2)':x='iw*{crop.X:0.#####}':y='ih*{crop.Y:0.#####}',"))
+            + $"scale=w='if(gte(iw,ih),-2,trunc(min(iw,{limit})/2)*2)':h='if(gte(iw,ih),trunc(min(ih,{limit})/2)*2,-2)'";
         if (info.HdrTransfer is null) return scale + ",format=yuv420p";
         if (options.Codec == Codec.H265) return scale + ",format=yuv420p10le"; // H.265 keeps the HDR
         // H.264 can't carry HDR well: bring its brightness and colours down to an ordinary screen's.
@@ -189,7 +262,7 @@ public sealed class Compressor(string ffmpeg = "ffmpeg", string ffprobe = "ffpro
         }
     }
 
-    private static void Kill(Process process)
+    public static void Kill(Process process)
     {
         try { process.Kill(true); }
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { } // already over

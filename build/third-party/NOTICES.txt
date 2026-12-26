@@ -13,3 +13,6 @@ Cormorant Garamond and Inter (fonts)
 
 .NET by Microsoft and contributors
   Licence: MIT. https://github.com/dotnet/runtime
+
+NAudio by Mark Heath and contributors
+  Licence: MIT. https://github.com/naudio/NAudio

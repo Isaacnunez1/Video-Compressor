@@ -20,6 +20,7 @@ public sealed class QueuedVideo(string source) : INotifyPropertyChanged
     public bool IsWorking => State == VideoState.Working;
     public bool IsDone => State == VideoState.Done;
     public bool IsFailed => State == VideoState.Failed;
+    public bool CanEdit => !IsWorking;
     public string RemoveText => IsWorking ? "Cancel" : "Remove";
 
     public void Wait() => Change(VideoState.Waiting, Describe(Source));
@@ -51,7 +52,7 @@ public sealed class QueuedVideo(string source) : INotifyPropertyChanged
         catch (IOException) { return ""; }
     }
 
-    private static string Size(long bytes) => bytes switch
+    public static string Size(long bytes) => bytes switch
     {
         >= 1_000_000_000 => $"{bytes / 1e9:0.00} GB",
         >= 100_000 => $"{bytes / 1e6:0.0} MB",
