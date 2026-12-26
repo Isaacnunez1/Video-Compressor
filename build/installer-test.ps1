@@ -31,8 +31,8 @@ $old = Start-Process "$app\Leve.exe" -PassThru
 Await 'Leve opens a window' { $old.Refresh(); $old.MainWindowHandle -ne 0 }
 Run $Setup ($quiet + '/REOPEN=1') 180
 Await 'the update closed the old copy and opened the new one' { $old.HasExited -and (Get-Process Leve -ErrorAction SilentlyContinue) }
-Get-Process Leve | ForEach-Object { $null = $_.CloseMainWindow() }
-Await 'Leve closes' { -not (Get-Process Leve -ErrorAction SilentlyContinue) }
+# Asked again each time: it may only just be opening its window.
+Await 'Leve closes when asked' { Get-Process Leve -ErrorAction SilentlyContinue | ForEach-Object { $null = $_.CloseMainWindow() }; -not (Get-Process Leve -ErrorAction SilentlyContinue) }
 
 Run "$app\unins000.exe" $quiet 120
 Await 'uninstalling leaves nothing behind' { -not (Test-Path $app) }

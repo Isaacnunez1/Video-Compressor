@@ -84,3 +84,19 @@ jobs:
           $title = ($env:MESSAGE -split "`n")[0].Trim()
           gh release create "v$env:VERSION" "installer-out/Leve-Setup-$env:VERSION.exe" --title "Leve by Noctera $env:VERSION · $title" --notes "Drop in a video and get a lighter one. Download Leve-Setup-$env:VERSION.exe and open it." --target "$env:GITHUB_SHA"
           if ($LASTEXITCODE -ne 0) { throw 'The release was not published.' }
+
+      # The latest screenshots also go to the ci-screenshots branch, to review the look.
+      - name: Keep the screenshots on a branch
+        if: always() && github.event_name == 'push' && github.ref_name == github.event.repository.default_branch
+        shell: pwsh
+        run: |
+          $pictures = Join-Path $env:RUNNER_TEMP 'installed-pictures'
+          if (-not (Test-Path $pictures)) { exit 0 }
+          Push-Location $pictures
+          git init -q -b ci-screenshots
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Screenshots from $env:GITHUB_SHA"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" ci-screenshots
+          Pop-Location
