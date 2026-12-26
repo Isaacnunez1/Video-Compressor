@@ -1,43 +1,30 @@
-# Video Compressor
+# Leve by Noctera
 
-Makes video files smaller. It runs entirely on your own computer: nothing is uploaded to the internet, and your original files are never changed.
+**Drop in a video and get a lighter one.** Leve (Spanish for "light") is a video compressor for Windows 10 and 11. Everything happens on your PC, and the original stays as it is.
 
-## Setup
+## Installing it
 
-You need [Python](https://www.python.org/downloads/) 3.10 or newer and [ffmpeg](https://ffmpeg.org/download.html):
+1. Download **Leve-Setup-….exe** from [the latest release](https://github.com/Isaacnunez1/Video-Compressor/releases/latest).
+2. Open it. Windows may show a blue "Windows protected your PC" box, because the installer isn't signed yet: choose **More info**, then **Run anyway**.
 
-- Mac: `brew install ffmpeg`
-- Windows: `winget install ffmpeg`
-- Linux: `sudo apt install ffmpeg`
+ffmpeg, the engine that does the compressing, comes with it. Leve looks for updates when it opens.
 
-## Use it in your browser
+## Using it
 
-```bash
-python3 compress.py
-```
+Drop videos on the window (or right-click one, **Send to**, **Leve**), pick how small, and press **Compress**. The result is saved beside the original as `name-compressed.mp4`.
 
-(On Windows, use `python` instead of `python3`.) A page opens where you drop in videos, pick a setting and save the results. Press Ctrl+C in the terminal to stop the app; compressed videos you haven't saved are deleted then.
+- **Exact size** fits a limit, such as 25 MB for an email. With the resolution on Automatic, it is lowered when that looks better.
+- **H.265** makes smaller files and keeps HDR, but is slower and plays in fewer places. With H.264, HDR videos are turned into ordinary colour.
+- If the result would be bigger than the original, it isn't kept and Leve says so.
+- The result has one picture and one sound track: subtitles and extra sound tracks are left out.
 
-## Use it from the command line
+## Building it
 
-```bash
-python3 compress.py holiday.mov                  # balanced quality
-python3 compress.py clip.mp4 --size 10           # fit under 10 MB
-python3 compress.py *.mp4 -q small -r 720        # several files, small, up to 720p
-python3 compress.py film.mkv -c h265 -o smaller/ # H.265, saved in another folder
-```
+| Where | What |
+| --- | --- |
+| `src/Leve.Core` | Compression plans, running ffmpeg, the update check. Builds and tests on any OS. |
+| `src/Leve.App` | The window (WPF, .NET 8). |
+| `tests/Leve.Core.Tests` | `dotnet test tests/Leve.Core.Tests`: compresses real videos, so it needs ffmpeg on the PATH. |
+| `build/` | The installer, its test, the artwork script and third-party notices. |
 
-Results are saved next to the original as `name-compressed.mp4`. Run `python3 compress.py --help` for every option.
-
-## Good to know
-
-- With a target size, the resolution is lowered automatically when that looks better. Set a maximum resolution yourself to turn that off.
-- If a result would be bigger than the original, it is discarded and you are told.
-- The result is always an MP4 with one video and one audio track. Subtitles and extra audio tracks are not kept.
-- For HDR videos (many recent phones), choose H.265 to keep the full 10-bit color.
-
-## Tests
-
-```bash
-python3 -m unittest
-```
+Every push builds, installs and tries Leve on Windows. A push to the default branch also publishes a release.

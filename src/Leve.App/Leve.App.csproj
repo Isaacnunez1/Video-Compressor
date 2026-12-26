@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <ApplicationIcon>Assets\Leve.ico</ApplicationIcon>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>Leve.App</RootNamespace>
+    <AssemblyName>Leve</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <Product>Leve by Noctera</Product>
+    <Company>Noctera</Company>
+    <!-- CI sets Version to 0.1.<run number>. -->
+    <Version>0.1.0</Version>
+    <!-- Lets the app compile on Linux too. It only runs on Windows. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>false</SelfContained>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Leve.Core\Leve.Core.csproj" />
+    <Resource Include="Assets\Fonts\*.ttf" />
+    <Resource Include="Assets\Leve.ico" />
+    <Resource Include="Assets\Leve.png" />
+    <Using Include="System.IO" />
+    <Using Include="System.Net.Http" />
+    <None Include="Assets\Fonts\OFL-*.txt" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+
+</Project>
