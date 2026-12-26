@@ -83,7 +83,7 @@ jobs:
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           $title = ($env:MESSAGE -split "`n")[0].Trim()
-          gh release create "v$env:VERSION" "installer-out/Leve-Setup-$env:VERSION.exe" --title "Leve by Noctera $env:VERSION · $title" --notes "Drop in a video and get a lighter one. Download Leve-Setup-$env:VERSION.exe and open it." --target "$env:GITHUB_SHA"
+          gh release create "v$env:VERSION" "installer-out/Leve-Setup-$env:VERSION.exe" --title "Leve by Noctera $env:VERSION · $title" --notes "Make videos lighter, keep only the parts you want, crop them, or save just the sound. Download Leve-Setup-$env:VERSION.exe and open it." --target "$env:GITHUB_SHA"
           if ($LASTEXITCODE -ne 0) { throw 'The release was not published.' }
 
       # The latest screenshots also go to the ci-screenshots branch, to review the look.
