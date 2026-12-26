@@ -58,7 +58,7 @@ Source: "{#SourceDir}\*.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\ffmpeg-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
-Source: "{#SourceDir}\OFL-*.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\..\src\Leve.App\Assets\Fonts\OFL-*.txt"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\third-party\NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
