@@ -1,10 +1,10 @@
 Leve by Noctera uses:
 
-FFmpeg 8.0 (ffmpeg.exe and ffprobe.exe), with the x264 and x265 encoders
+FFmpeg 8.1.2 (ffmpeg.exe and ffprobe.exe), with the x264 and x265 encoders
   Separate programs that Leve runs; they are not part of Leve.exe.
   Licence: GNU General Public License, version 3 (ffmpeg-LICENSE.txt, beside this file).
-  Built by Gyan Doshi, unmodified: https://github.com/GyanD/codexffmpeg/releases/tag/8.0
-  Source code: https://github.com/FFmpeg/FFmpeg/commit/140fd653ae
+  Built by Gyan Doshi, unmodified: https://github.com/GyanD/codexffmpeg/releases/tag/8.1.2
+  Source code: https://github.com/FFmpeg/FFmpeg/commit/38b88335f9
                https://code.videolan.org/videolan/x264
                https://bitbucket.org/multicoreware/x265_git
 

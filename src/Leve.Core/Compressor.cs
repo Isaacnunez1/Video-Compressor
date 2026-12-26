@@ -79,10 +79,12 @@ public sealed class Compressor(string ffmpeg = "ffmpeg", string ffprobe = "ffpro
                 Task Pass(int number, List<string> target)
                 {
                     List<string> rate = ["-b:v", Say($"{(int)(kbps * 1000)}")];
-                    // Relative names: the colon of a Windows drive would break x265's option.
+                    // The log's name is relative (the colon of a Windows drive would break the option) and given to the
+                    // encoder itself: ffmpeg's own -passlogfile numbers it differently from version to version.
+                    // The rest makes x264's first pass quick, as ffmpeg's -pass 1 does; x265 does that by itself.
                     rate.AddRange(options.Codec == Codec.H265
                         ? ["-x265-params", $"log-level=error:pass={number}:stats=x265.log"]
-                        : ["-pass", $"{number}", "-passlogfile", "x264"]);
+                        : ["-x264-params", $"pass={number}:stats=x264.log" + (number == 1 ? ":ref=1:me=dia:subme=2:trellis=0:8x8dct=0" : "")]);
                     return RunAsync([.. input, .. rate, .. target], work, info.Duration, (number - 1) / 2.0, 0.5, progress, cancel);
                 }
 
@@ -142,11 +144,15 @@ public sealed class Compressor(string ffmpeg = "ffmpeg", string ffprobe = "ffpro
         try { process.PriorityClass = ProcessPriorityClass.BelowNormal; } // the PC stays comfortable to use meanwhile
         catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception) { }
 
-        var last = "";
+        var problem = ""; // the first complaint says what went wrong; the later ones only follow from it
+        var full = false;
         var errors = Task.Run(async () =>
         {
             while (await process.StandardError.ReadLineAsync(CancellationToken.None) is { } line)
-                if (line.Trim().Length > 0) last = line.Trim();
+            {
+                if (problem.Length == 0) problem = line.Trim();
+                full |= line.Contains("No space left", StringComparison.OrdinalIgnoreCase);
+            }
         }, CancellationToken.None);
         while (await process.StandardOutput.ReadLineAsync(CancellationToken.None) is { } line)
         {
@@ -158,9 +164,9 @@ public sealed class Compressor(string ffmpeg = "ffmpeg", string ffprobe = "ffpro
         await process.WaitForExitAsync(CancellationToken.None);
         cancel.ThrowIfCancellationRequested();
         if (process.ExitCode != 0)
-            throw new CompressException(last.Contains("No space left", StringComparison.OrdinalIgnoreCase)
+            throw new CompressException(full
                 ? "The disk is full. Free up some space and try again."
-                : $"This video couldn't be compressed ({(last.Length > 0 ? last : $"ffmpeg code {process.ExitCode}")}).");
+                : $"This video couldn't be compressed ({(problem.Length > 0 ? problem : $"ffmpeg code {process.ExitCode}")}).");
         progress?.Report(from + share);
     }
 

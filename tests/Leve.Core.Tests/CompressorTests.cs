@@ -75,7 +75,8 @@ public class ShapeTests : RealVideos
     public async Task Hdr_is_kept_in_h265_and_turned_into_ordinary_colour_in_h264()
     {
         var hdr = Make("hdr.mov", extra: ["-c:v", "libx265", "-x265-params", "log-level=error", "-pix_fmt", "yuv420p10le",
-            "-color_trc", "arib-std-b67", "-color_primaries", "bt2020", "-colorspace", "bt2020nc"]);
+            "-vf", "format=yuv420p10le,setparams=color_trc=arib-std-b67:color_primaries=bt2020:colorspace=bt2020nc:range=tv"]);
+        Assert.Equal("arib-std-b67", (await Leve.ProbeAsync(hdr)).HdrTransfer);
         Assert.Equal("arib-std-b67", (await Run(hdr, "a.mp4", new Options(Quality.Small, Codec.H265))).HdrTransfer);
         Assert.Null((await Run(hdr, "b.mp4", new Options(Quality.Small))).HdrTransfer);
     }
