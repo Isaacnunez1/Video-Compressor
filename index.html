@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video compressor</title>
+<link rel="icon" href="data:,">
+<style>
+:root { color-scheme: light dark;
+  --bg: light-dark(#f3f5f4, #141917); --card: light-dark(#fff, #1e2522);
+  --text: light-dark(#17211d, #e6ece9); --soft: light-dark(#56645e, #9daca5);
+  --line: light-dark(#cbd4d0, #3a4540); --accent: light-dark(#0b6b4f, #5cc9a2);
+  --on-accent: light-dark(#fff, #0d1d17); --bad: light-dark(#a8321f, #f09a88); }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+main { max-width: 680px; margin: 0 auto; padding: 48px 20px; }
+h1 { font-size: 28px; line-height: 1.2; margin: 0 0 4px; }
+p { margin: 0; }
+.soft { color: var(--soft); }
+#drop { display: block; margin: 28px 0; padding: 44px 20px; text-align: center; cursor: pointer;
+  background: var(--card); border: 2px dashed var(--line); border-radius: 12px; }
+#drop.over, #drop:hover { border-color: var(--accent); }
+#drop:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+#drop strong { display: block; font-size: 18px; }
+#file { position: absolute; opacity: 0; pointer-events: none; }
+.settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; }
+.settings label { font-size: 14px; font-weight: 600; }
+select, input[type=number] { display: block; width: 100%; height: 42px; margin-top: 4px; padding: 0 10px;
+  font: inherit; font-weight: 400; color: var(--text); background: var(--card);
+  border: 1px solid var(--line); border-radius: 8px; }
+button, a.button { display: inline-block; font: inherit; font-weight: 600; padding: 8px 16px; cursor: pointer;
+  border-radius: 8px; border: 1px solid var(--line); background: none; color: var(--text); text-decoration: none; }
+.primary { background: var(--accent) !important; color: var(--on-accent) !important; border-color: transparent !important; }
+:is(button, a, select, input):focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+button:disabled { opacity: .5; cursor: default; }
+#start { margin-top: 20px; width: 100%; padding: 12px; }
+#problem { color: var(--bad); margin-top: 12px; }
+ul { list-style: none; margin: 24px 0 0; padding: 0; }
+li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 16px 0; border-top: 1px solid var(--line); }
+.about { flex: 1 1 260px; min-width: 0; }
+.name { font-weight: 600; overflow-wrap: anywhere; }
+.note { font-size: 14px; color: var(--soft); font-variant-numeric: tabular-nums; }
+.failed .note { color: var(--bad); }
+.actions { display: flex; gap: 8px; }
+progress { width: 100%; height: 8px; accent-color: var(--accent); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Video compressor</h1>
+  <p class="soft">Your videos stay on this computer, and the originals aren't changed.</p>
+
+  <label id="drop">
+    <strong>Drop videos here</strong>
+    <span class="soft">or click to choose them</span>
+    <input type="file" id="file" accept="video/*,.mkv,.avi,.mov,.mts,.m2ts,.flv,.wmv" multiple>
+  </label>
+
+  <form id="form" novalidate>
+    <div class="settings">
+      <label>Compress to
+        <select id="mode">
+          <option value="high">High quality</option>
+          <option value="balanced" selected>Balanced</option>
+          <option value="small">Small file</option>
+          <option value="size">A specific size…</option>
+        </select>
+      </label>
+      <label id="sizeField" hidden>Largest size (MB)
+        <input type="number" id="size" min="0.1" step="any" value="25">
+      </label>
+      <label>Resolution
+        <select id="height">
+          <option value="">Automatic</option>
+          <option value="1080">Up to 1080p</option>
+          <option value="720">Up to 720p</option>
+          <option value="480">Up to 480p</option>
+        </select>
+      </label>
+      <label>Format
+        <select id="codec">
+          <option value="h264">H.264, plays everywhere</option>
+          <option value="h265">H.265, smaller but slower</option>
+        </select>
+      </label>
+    </div>
+    <button class="primary" id="start" disabled>Choose a video to start</button>
+    <p id="problem" role="alert" hidden></p>
+  </form>
+  <ul id="list"></ul>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const waiting = [];   // rows added but not started
+const HEADERS = { 'X-Compressor': '1' };
+
+const size = bytes => bytes >= 1e9 ? (bytes / 1e9).toFixed(2) + ' GB'
+  : bytes >= 1e5 ? (bytes / 1e6).toFixed(1) + ' MB' : Math.ceil(bytes / 1e3) + ' KB';
+
+function make(tag, props, ...children) {
+  const node = Object.assign(document.createElement(tag), props);
+  node.append(...children);
+  return node;
+}
+
+function refresh() {
+  $('start').disabled = !waiting.length;
+  $('start').textContent = !waiting.length ? 'Choose a video to start'
+    : waiting.length === 1 ? 'Compress 1 video' : `Compress ${waiting.length} videos`;
+}
+
+function add(files) {
+  for (const file of files) {
+    const row = { file };
+    row.note = make('div', { className: 'note', textContent: size(file.size) });
+    row.bar = make('progress', { max: 1, value: 0, hidden: true });
+    row.bar.setAttribute('aria-label', 'Progress for ' + file.name);
+    row.remove = make('button', { type: 'button', textContent: 'Remove', onclick: () => remove(row) });
+    row.actions = make('div', { className: 'actions' }, row.remove);
+    row.item = make('li', {},
+      make('div', { className: 'about' },
+        make('div', { className: 'name', textContent: file.name }), row.note, row.bar),
+      row.actions);
+    $('list').append(row.item);
+    waiting.push(row);
+  }
+  refresh();
+}
+
+function remove(row) {
+  row.removed = true;
+  if (waiting.includes(row)) waiting.splice(waiting.indexOf(row), 1);
+  if (row.upload) row.upload.abort();
+  if (row.id) fetch('/api/jobs/' + row.id, { method: 'DELETE', headers: HEADERS }).catch(() => {});
+  row.item.remove();
+  refresh();
+}
+
+function fail(row, message) {
+  row.item.className = 'failed';
+  row.bar.hidden = true;
+  row.note.textContent = message;
+  row.remove.textContent = 'Remove';
+}
+
+function upload(row, query) {
+  return new Promise((resolve, reject) => {
+    const request = row.upload = new XMLHttpRequest();
+    request.open('POST', '/api/jobs?' + query);
+    request.setRequestHeader('X-Compressor', '1');
+    request.upload.onprogress = e => { row.bar.value = e.loaded / e.total; };
+    request.onload = () => {
+      let reply = {};
+      try { reply = JSON.parse(request.responseText); } catch {}
+      reply.id ? resolve(reply.id) : reject(Error(reply.error || 'The video could not be loaded.'));
+    };
+    request.onerror = () => reject(Error('The app stopped responding. Is it still running?'));
+    request.onabort = () => reject(Error('Cancelled.'));
+    request.send(row.file);
+  });
+}
+
+async function run(row, settings) {
+  const query = new URLSearchParams({ name: row.file.name, ...settings });
+  row.note.textContent = 'Loading…';
+  try {
+    row.id = await upload(row, query);
+    row.upload = null;
+    while (!row.removed) {
+      const job = await (await fetch('/api/jobs/' + row.id)).json();
+      if (job.state === 'done') return finish(row, job);
+      if (job.state === 'failed') throw Error(job.error);
+      if (!job.state) throw Error(job.error);
+      row.bar.value = job.progress;
+      row.note.textContent = job.state === 'queued' ? 'Waiting for its turn'
+        : `Compressing, ${Math.floor(job.progress * 100)}%`;
+      await new Promise(done => setTimeout(done, 400));
+    }
+  } catch (error) {
+    if (!row.removed) fail(row, error instanceof TypeError
+      ? 'The app stopped responding. Is it still running?' : error.message);
+  }
+}
+
+function finish(row, job) {
+  row.bar.hidden = true;
+  row.note.textContent = `${size(job.before)} → ${size(job.after)}, `
+    + `${Math.round((1 - job.after / job.before) * 100)}% smaller`;
+  row.remove.textContent = 'Remove';
+  row.actions.prepend(make('a', { className: 'button primary', textContent: 'Save',
+    href: `/api/jobs/${row.id}/file`, download: '' }));
+}
+
+$('mode').onchange = () => { $('sizeField').hidden = $('mode').value !== 'size'; };
+$('file').onchange = e => { add(e.target.files); e.target.value = ''; };
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  const settings = { codec: $('codec').value };
+  if ($('height').value) settings.max_height = $('height').value;
+  $('problem').hidden = true;
+  if ($('mode').value === 'size') {
+    if (!($('size').valueAsNumber > 0)) {
+      $('problem').textContent = 'Enter a size in MB, such as 25.';
+      $('problem').hidden = false;
+      return $('size').focus();
+    }
+    settings.size = $('size').valueAsNumber;
+  } else settings.quality = $('mode').value;
+  const rows = waiting.splice(0);
+  refresh();
+  for (const row of rows) {
+    row.bar.hidden = false;
+    row.note.textContent = 'Waiting for its turn';
+    row.remove.textContent = 'Cancel';
+  }
+  for (const row of rows) if (!row.removed) await run(row, settings);
+};
+addEventListener('dragover', e => { e.preventDefault(); $('drop').classList.add('over'); });
+addEventListener('dragleave', e => { if (!e.relatedTarget) $('drop').classList.remove('over'); });
+addEventListener('drop', e => {
+  e.preventDefault();
+  $('drop').classList.remove('over');
+  add(e.dataTransfer.files);
+});
+</script>
+</body>
+</html>
