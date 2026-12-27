@@ -96,10 +96,12 @@ internal static class SelfCheck
         var sent = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Environment.GetEnvironmentVariable("STAND_IN_LOG")!))!;
         var text = sent["text"]!.ToString();
         Must(text.Contains("police", StringComparison.OrdinalIgnoreCase) && text.IndexOf("What was said", StringComparison.Ordinal) is var at && text.IndexOf("police", at, StringComparison.OrdinalIgnoreCase) > 0, $"The words weren't heard: {text}");
+        Must(Shown(editor.Root).Any(t => t.StartsWith("Police chase through")), "What happens in a part isn't shown.");
         editor.Player!.Show(12);
         await Task.Delay(1200);
         Picture(editor.Root, Path.Combine(pictures, "6-best-parts.png"));
 
+        Must(Shown(editor.Root).Any(t => t.StartsWith("Walks to the shop")), "What was left out isn't shown.");
         editor.Parts.RemoveAt(1);
         editor.PutBack(editor.LeftOutList.Items.OfType<LeftOut>().First(l => l.Moment.From == 20));
         editor.SideScroll.ScrollToEnd();
@@ -118,6 +120,14 @@ internal static class SelfCheck
         Must(File.ReadAllText(Environment.GetEnvironmentVariable("STAND_IN_LOG")!).Contains("They took out (you gave it 7): Shootout"), "What was learned wasn't used.");
         editor.Close();
         return $"best parts found ({sent["pictures"]} sheets, words heard), changed, saved and learned from";
+    }
+
+    /// <summary>Every text that is on the window.</summary>
+    private static IEnumerable<string> Shown(DependencyObject root)
+    {
+        if (root is System.Windows.Controls.TextBlock { IsVisible: true } text) yield return text.Text;
+        for (var i = 0; i < VisualTreeHelper.GetChildrenCount(root); i++)
+            foreach (var inner in Shown(VisualTreeHelper.GetChild(root, i))) yield return inner;
     }
 
     private static void Picture(FrameworkElement root, string file)

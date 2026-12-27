@@ -63,7 +63,7 @@
                                                  VerticalScrollBarVisibility="Hidden" AutomationProperties.Name="Keep to" />
                                     </Grid>
                                 </DockPanel>
-                                <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Margin="0,4,0,0" Click="SeePart_Click" ToolTip="Play this part">
+                                <Button Style="{StaticResource PlainButton}" Margin="0,4,0,0" Click="SeePart_Click" ToolTip="Play this part">
                                     <Button.Visibility><Binding Path="HasWhat" Converter="{StaticResource Visible}" /></Button.Visibility>
                                     <TextBlock Text="{Binding What}" Style="{StaticResource Small}" />
                                 </Button>
@@ -81,7 +81,7 @@
                                 <DataTemplate>
                                     <DockPanel Margin="0,0,0,10">
                                         <Button DockPanel.Dock="Right" Content="Put back" Style="{StaticResource LinkButton}" VerticalAlignment="Top" Margin="10,0,0,0" Click="PutBack_Click" />
-                                        <Button Style="{StaticResource LinkButton}" HorizontalAlignment="Left" Click="SeeLeftOut_Click" ToolTip="Play this moment">
+                                        <Button Style="{StaticResource PlainButton}" Click="SeeLeftOut_Click" ToolTip="Play this moment">
                                             <StackPanel>
                                                 <TextBlock Text="{Binding When}" Style="{StaticResource Strong}" />
                                                 <TextBlock Text="{Binding What}" Style="{StaticResource Small}" />
