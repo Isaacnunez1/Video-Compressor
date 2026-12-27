@@ -107,7 +107,7 @@ jobs:
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           $title = ($env:MESSAGE -split "`n")[0].Trim()
-          gh release create "v$env:VERSION" "installer-out/Leve-Setup-$env:VERSION.exe" --title "Leve by Noctera $env:VERSION · $title" --notes "Make videos lighter, let Claude find the best parts or pick them yourself, crop them, or save just the sound. Download Leve-Setup-$env:VERSION.exe and open it." --target "$env:GITHUB_SHA"
+          gh release create "v$env:VERSION" "installer-out/Leve-Setup-$env:VERSION.exe" --title "Leve by Noctera $env:VERSION · $title" --notes "Make videos lighter, let Claude find the best parts and make TikToks of them, or pick the parts yourself, crop them, or save just the sound. Download Leve-Setup-$env:VERSION.exe and open it." --target "$env:GITHUB_SHA"
           if ($LASTEXITCODE -ne 0) { throw 'The release was not published.' }
 
       # The latest screenshots also go to the ci-screenshots branch, to review the look.

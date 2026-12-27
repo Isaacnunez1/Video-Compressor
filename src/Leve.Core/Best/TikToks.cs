@@ -24,7 +24,7 @@ public sealed record TikTok(string Title, string Description, IReadOnlyList<Part
 public sealed class TikToks(Compressor tools, Claude claude, BestParts best)
 {
     public const double Shortest = 60, Longest = 180;
-    private const int Across = 3, PerSheet = Across * Across, MostSheets = 80;
+    private const int Across = 3, PerSheet = Across * Across, MostSheets = 60;
 
     public async Task<IReadOnlyList<TikTok>> PlanAsync(string source, VideoInfo info, IReadOnlyList<Part> kept, Find? find, Taste taste,
         IProgress<FindProgress>? progress = null, CancellationToken cancel = default)
@@ -84,7 +84,7 @@ public sealed class TikToks(Compressor tools, Claude claude, BestParts best)
         }
         foreach (var picture in Directory.GetFiles(work, "part*.jpg").Order(StringComparer.Ordinal).ToList())
             File.Move(picture, Path.Combine(work, $"all-{++pictures:00000}.jpg"));
-        await tools.RunAsync(["-start_number", "1", "-i", "all-%05d.jpg", "-vf", $"tile={Across}x{Across}", "-q:v", "4", "-fps_mode", "passthrough", "sheet-%04d.jpg"], work, null, 0, 0, null, cancel);
+        await tools.RunAsync(["-start_number", "1", "-i", "all-%05d.jpg", "-vf", $"tile={Across}x{Across}", "-q:v", "5", "-fps_mode", "passthrough", "sheet-%04d.jpg"], work, null, 0, 0, null, cancel);
         return Directory.GetFiles(work, "sheet-*.jpg").Order(StringComparer.Ordinal).ToList();
     }
 
