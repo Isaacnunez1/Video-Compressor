@@ -96,10 +96,10 @@ internal static class SelfCheck
         var sent = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Environment.GetEnvironmentVariable("STAND_IN_LOG")!))!;
         var text = sent["text"]!.ToString();
         Must(text.Contains("police", StringComparison.OrdinalIgnoreCase) && text.IndexOf("What was said", StringComparison.Ordinal) is var at && text.IndexOf("police", at, StringComparison.OrdinalIgnoreCase) > 0, $"The words weren't heard: {text}");
-        Must(Shown(editor.Root).Any(t => t.StartsWith("Police chase through")), "What happens in a part isn't shown.");
         editor.Player!.Show(12);
         await Task.Delay(1200);
         Picture(editor.Root, Path.Combine(pictures, "6-best-parts.png"));
+        Must(Shown(editor.Root).Any(t => t.StartsWith("Police chase through")), "What happens in a part isn't shown.");
 
         Must(Shown(editor.Root).Any(t => t.StartsWith("Walks to the shop")), "What was left out isn't shown.");
         editor.Parts.RemoveAt(1);
