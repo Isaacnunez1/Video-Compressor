@@ -47,7 +47,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
 WelcomeLabel1=Leve by Noctera
-WelcomeLabel2=Drop in a video and get a lighter one.%n%nIt all happens on your PC, and your original stays as it is.
+WelcomeLabel2=Make videos lighter, and let Claude find the best parts.%n%nYour video stays on your PC, and your original stays as it is.
 
 [Tasks]
 Name: "desktopicon"; Description: "Add a desktop shortcut"
