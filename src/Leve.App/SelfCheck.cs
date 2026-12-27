@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
@@ -23,6 +24,10 @@ internal static class SelfCheck
 
             var notVideo = Path.Combine(Path.GetDirectoryName(Path.GetFullPath(video))!, "notes.mp4");
             File.WriteAllText(notVideo, "not a video");
+            // If the check never ends, this file says how far it got.
+            var steps = Stopwatch.StartNew();
+            void Step(string what) => File.WriteAllText(result, $"Got as far as: {what}, after {steps.Elapsed.TotalSeconds:0} s");
+            Step("compressing");
             window.Add([video, notVideo]);
             window.ExactSize.IsChecked = true;
             window.SizeBox.Text = "2";
@@ -40,8 +45,9 @@ internal static class SelfCheck
             var size = new FileInfo(first.Output!).Length;
             if (size is < 1_000_000 or > 2_000_000) throw new InvalidOperationException($"Asked for under 2 MB, got {size} bytes.");
             if (second.State != VideoState.Failed) throw new InvalidOperationException($"A text file was taken for a video: {second.Note}");
+            Step("the editor");
             var edited = await CheckEditorAsync(window, video, pictures);
-            var best = await CheckBestPartsAsync(window, args[3], pictures);
+            var best = await CheckBestPartsAsync(window, args[3], pictures, Step);
             File.WriteAllText(result, $"OK: {first.Note} / {second.Note} / {edited} / {best}");
             code = 0;
         }
@@ -85,13 +91,15 @@ internal static class SelfCheck
     /// Finds the best parts of a minute of play with a stand-in for Claude (tests/Leve.Core.Tests/claude-stand-in.py) and the real
     /// speech recognition, changes them as a person would, saves, and checks that Leve learned from it.
     /// </summary>
-    private static async Task<string> CheckBestPartsAsync(MainWindow window, string video, string pictures)
+    private static async Task<string> CheckBestPartsAsync(MainWindow window, string video, string pictures, Action<string> step)
     {
         static void Must(bool so, string what) { if (!so) throw new InvalidOperationException(what); }
         var editor = window.OpenEditor(video);
         await editor.Opened.WaitAsync(TimeSpan.FromSeconds(60));
         editor.Wishes.Text = "Police chases, big fights and funny deaths. No menus or walking around.";
+        step("finding the best parts");
         await editor.FindBestAsync().WaitAsync(TimeSpan.FromMinutes(4));
+        step("showing them");
         Must(editor.Parts.Select(p => p.From + "-" + p.To).SequenceEqual(["0:10-0:20", "0:40-0:50"]), $"Unexpected picks ({editor.Status.Text}): {string.Join(", ", editor.Parts.Select(p => p.From + "-" + p.To))}");
         var sent = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Environment.GetEnvironmentVariable("STAND_IN_LOG")!))!;
         var text = sent["text"]!.ToString();
@@ -109,6 +117,7 @@ internal static class SelfCheck
         Picture(editor.Root, Path.Combine(pictures, "7-left-out.png"));
         await editor.SaveAsync(soundOnly: false).WaitAsync(TimeSpan.FromMinutes(2));
         Must(editor.Saved is not null, $"Not saved: {editor.Status.Text}");
+        step("finding them again");
         editor.SideScroll.ScrollToTop();
         await Task.Delay(300);
         Picture(editor.Root, Path.Combine(pictures, "8-learned.png"));
