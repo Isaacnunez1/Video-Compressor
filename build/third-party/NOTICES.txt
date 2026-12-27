@@ -9,7 +9,7 @@ FFmpeg 8.1.2 (ffmpeg.exe and ffprobe.exe), with the x264 and x265 encoders
                https://bitbucket.org/multicoreware/x265_git
 
 Cormorant Garamond and Inter (fonts)
-  Licence: SIL Open Font License 1.1 (the OFL files beside this file).
+  Licence: SIL Open Font License 1.1 (the OFL files beside this file). The text on TikToks is Inter ExtraBold 4.1, https://github.com/rsms/inter
 
 .NET by Microsoft and contributors
   Licence: MIT. https://github.com/dotnet/runtime

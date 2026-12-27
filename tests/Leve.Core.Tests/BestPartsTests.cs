@@ -90,6 +90,7 @@ public class BestPartsPlanTests
 }
 
 /// <summary>The whole way with a stand-in for Claude, which writes down what it was sent.</summary>
+[Collection("Claude")]
 public class BestPartsTests : RealVideos
 {
     [Fact]

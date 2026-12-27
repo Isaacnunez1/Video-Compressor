@@ -66,26 +66,27 @@ public partial class EditorWindow
         else await FindBestAsync();
     }
 
-    public async Task FindBestAsync()
+    /// <returns>Whether something was picked.</returns>
+    public async Task<bool> FindBestAsync(bool save = true)
     {
-        if (_finding is not null || _saving is not null || _info is null) return;
+        if (_finding is not null || _saving is not null || _info is null) return false;
         double? minutes = null;
         if (Minutes.Text.Trim().Length > 0)
         {
             if (!double.TryParse(Minutes.Text.Trim().Replace(',', '.'), System.Globalization.NumberStyles.AllowDecimalPoint, System.Globalization.CultureInfo.InvariantCulture, out var m) || m <= 0)
             {
                 Status.Text = "Type the length in minutes, such as 20, or leave it empty.";
-                return;
+                return false;
             }
             minutes = m;
         }
         if (Parts.Count > 0 && _find is null
-            && MessageBox.Show(this, "Leve's picks will take the place of the parts you have now. Go on?", "Leve", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            && MessageBox.Show(this, "Leve's picks will take the place of the parts you have now. Go on?", "Leve", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return false;
 
         using var stop = _finding = new CancellationTokenSource();
         var found = false;
         ShowBest();
-        Side.IsEnabled = SaveButton.IsEnabled = SoundButton.IsEnabled = Wishes.IsEnabled = Minutes.IsEnabled = MarkButton.IsEnabled = false;
+        TikTokPanel.IsEnabled = Side.IsEnabled = SaveButton.IsEnabled = SoundButton.IsEnabled = Wishes.IsEnabled = Minutes.IsEnabled = MarkButton.IsEnabled = false;
         MainWindow.SetThreadExecutionState(0x80000001); // stay awake
         try
         {
@@ -102,7 +103,7 @@ public partial class EditorWindow
                     await ClaudeSetup.SignInAsync(stop.Token);
                 }
                 Status.Text = Claude.State == ClaudeState.Ready ? "Claude is ready. Press Find the best parts." : "Now sign in to Claude.";
-                return;
+                return false;
             }
 
             _taste = Taste.Load(); // another editor may have learned something
@@ -120,7 +121,7 @@ public partial class EditorWindow
             var (info, taste) = (_info, _taste);
             var find = await Task.Run(() => best.FindAsync(Source, info, taste, minutes, progress, stop.Token));
             Taste.Remember(find);
-            if (_closed) return;
+            if (_closed) return false;
             Use(find);
             found = true;
             Status.Text = $"Picked {Times.Say(find.Picks.Sum(p => p.Length))} of {Times.Say(_duration)}. Change what you like, then save: Leve learns from it."
@@ -137,11 +138,12 @@ public partial class EditorWindow
             MainWindow.SetThreadExecutionState(0x80000000);
             _finding = null;
             Progress.Visibility = Visibility.Collapsed;
-            Side.IsEnabled = SaveButton.IsEnabled = Wishes.IsEnabled = Minutes.IsEnabled = MarkButton.IsEnabled = true;
+            TikTokPanel.IsEnabled = Side.IsEnabled = SaveButton.IsEnabled = Wishes.IsEnabled = Minutes.IsEnabled = MarkButton.IsEnabled = true;
             SoundButton.IsEnabled = _info.AudioChannels > 0;
             ShowBest();
         }
-        if (found && AutoSave.IsChecked == true) await SaveAsync(soundOnly: false, learn: false); // nobody looked at it, so there's nothing to learn
+        if (found && save && AutoSave.IsChecked == true) await SaveAsync(soundOnly: false, learn: false); // nobody looked at it, so there's nothing to learn
+        return found;
     }
 
     /// <summary>Puts the picks in the list, each with what happens in it.</summary>
@@ -152,6 +154,7 @@ public partial class EditorWindow
         Parts.Clear();
         foreach (var pick in find.Picks) AddPart(Times.Say(pick.From), Times.Say(pick.To), Describe(find, pick));
         _find = find;
+        _picked = Kept();
         Refresh();
     }
 

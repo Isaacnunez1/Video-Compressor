@@ -11,7 +11,8 @@ public sealed record Moment(double From, double To, string What, int Score)
 }
 
 /// <summary>What Leve found in a video: every moment of it, and the parts it picked, with how far their edges were moved to this person's taste.</summary>
-public sealed record Find(string Id, string Video, double Duration, IReadOnlyList<Moment> Moments, IReadOnlyList<Part> Picks, double StartShift = 0, double EndShift = 0);
+public sealed record Find(string Id, string Video, double Duration, IReadOnlyList<Moment> Moments, IReadOnlyList<Part> Picks, double StartShift = 0, double EndShift = 0,
+    IReadOnlyList<Said>? Words = null);
 
 public enum ChangeKind { TookOut, PutBack, Trimmed, Kept }
 

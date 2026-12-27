@@ -39,6 +39,16 @@ In the editor, **Find the best parts** cuts a long recording down for you. Say w
 
 Speech recognition is in English.
 
+## Making TikToks
+
+**Make TikToks** in the editor turns the parts you keep into tall videos (1080 x 1920) of one to three minutes, as many as there is good material for. With no parts yet, Leve finds the best ones first, so it is one press from recording to TikToks.
+
+- Each tells one small story, in the order things happened, and no moment is used twice. Claude plans them from pictures and words, as above; Leve makes them on your PC.
+- The middle of the picture fills the width, over a blurred copy, with large text on it that says what is going on. The game's sound stays, evened out.
+- They are saved in a folder beside the recording, numbered in order, with `Descriptions.txt`: a title, a description and hashtags for each. **Copy** in the editor copies a description.
+
+Look through them before posting: Claude can misread what happens in a game.
+
 ## Building it
 
 | Where | What |

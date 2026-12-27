@@ -81,7 +81,7 @@ public partial class EditorWindow : Window
         Screen.Source = _player.Picture;
         Stage.Children.Add(_crop);
         Line.Duration = _duration;
-        Controls.IsEnabled = Side.IsEnabled = SaveButton.IsEnabled = true;
+        Controls.IsEnabled = Side.IsEnabled = TikTokPanel.IsEnabled = SaveButton.IsEnabled = true;
         SoundButton.IsEnabled = _info.AudioChannels > 0;
         Status.Text = "Play to where a part should start, and press the gold button. Press it again where it ends.";
         Best.IsEnabled = true;
@@ -234,18 +234,8 @@ public partial class EditorWindow : Window
     public async Task SaveAsync(bool soundOnly, bool learn = true)
     {
         if (_saving is not null || _finding is not null || _info is null) return;
-        if (Parts.FirstOrDefault(p => p.Read() is null) is { } bad)
-        {
-            Status.Text = bad.From.Trim() == "" && bad.To.Trim() == "" ? "Fill in or remove the empty part first."
-                : $"\"{bad.From}\" to \"{bad.To}\" isn't a part of the video. Write times like 1:30, the earlier one first.";
-            return;
-        }
-        if (_started is not null)
-        {
-            Status.Text = "You started a part but didn't end it. Go to where it ends and press the gold button.";
-            return;
-        }
-        var edit = new Edit(Parts.Select(p => p.Read()!.Value).ToList(), _crop.Box);
+        if (ReadParts() is not { } parts) return;
+        var edit = new Edit(parts, _crop.Box);
         if (!soundOnly && edit.IsNone)
         {
             Status.Text = "Nothing to change yet: pick a part to keep, or a crop.";
@@ -265,12 +255,7 @@ public partial class EditorWindow : Window
         _player?.Stop();
         _result = null;
         using var stop = _saving = new CancellationTokenSource();
-        Side.IsEnabled = Controls.IsEnabled = _crop.IsEnabled = SoundButton.IsEnabled = false;
-        Best.IsEnabled = false;
-        SaveButton.Content = "Stop";
-        ShowButton.Visibility = Visibility.Collapsed;
-        Progress.Value = 0;
-        Progress.Visibility = Visibility.Visible;
+        Busy(true);
         Status.Text = soundOnly ? "Saving the sound…" : "Saving the video…";
         MainWindow.SetThreadExecutionState(0x80000001); // stay awake
         try
@@ -291,13 +276,37 @@ public partial class EditorWindow : Window
         {
             MainWindow.SetThreadExecutionState(0x80000000);
             _saving = null;
-            Best.IsEnabled = true;
-            ShowBest();
-            Side.IsEnabled = Controls.IsEnabled = _crop.IsEnabled = true;
-            SoundButton.IsEnabled = _info.AudioChannels > 0;
-            SaveButton.Content = "Save video";
-            Progress.Visibility = Visibility.Collapsed;
+            Busy(false);
         }
+    }
+
+    /// <summary>The parts as typed, or null after saying what is wrong with them.</summary>
+    private List<Part>? ReadParts()
+    {
+        if (Parts.FirstOrDefault(p => p.Read() is null) is { } bad)
+        {
+            Status.Text = bad.From.Trim() == "" && bad.To.Trim() == "" ? "Fill in or remove the empty part first."
+                : $"\"{bad.From}\" to \"{bad.To}\" isn't a part of the video. Write times like 1:30, the earlier one first.";
+            return null;
+        }
+        if (_started is not null)
+        {
+            Status.Text = "You started a part but didn't end it. Go to where it ends and press the gold button.";
+            return null;
+        }
+        return Parts.Select(p => p.Read()!.Value).ToList();
+    }
+
+    /// <summary>Locks everything but the Stop button while something is being made.</summary>
+    private void Busy(bool busy)
+    {
+        Side.IsEnabled = Controls.IsEnabled = _crop.IsEnabled = Best.IsEnabled = TikTokPanel.IsEnabled = !busy;
+        SoundButton.IsEnabled = !busy && _info?.AudioChannels > 0;
+        SaveButton.Content = busy ? "Stop" : "Save video";
+        Progress.Value = 0;
+        Progress.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        if (busy) ShowButton.Visibility = Visibility.Collapsed;
+        else ShowBest();
     }
 
     private void Show_Click(object sender, RoutedEventArgs e)
@@ -308,7 +317,7 @@ public partial class EditorWindow : Window
     private void Window_Closing(object? sender, CancelEventArgs e)
     {
         if (_saving is not null && !SelfCheck.Running
-            && MessageBox.Show(this, "The video is still being saved. Close the editor and stop it?", "Leve", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
+            && MessageBox.Show(this, "Leve is still saving. Close the editor and stop it?", "Leve", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
         {
             e.Cancel = true;
             return;

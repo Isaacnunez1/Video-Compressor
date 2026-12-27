@@ -45,6 +45,25 @@
                         <TextBlock x:Name="LearnedNote" Style="{StaticResource Small}" />
                     </DockPanel>
                 </StackPanel>
+                <StackPanel x:Name="TikTokPanel" IsEnabled="False" Margin="0,0,0,26">
+                    <TextBlock Text="TikToks" Style="{StaticResource H2}" />
+                    <TextBlock Style="{StaticResource Small}" Margin="0,2,0,10"
+                               Text="Turns the parts you keep into as many tall videos of 1 to 3 minutes as they are good for, in the order it happened, with text that says what's going on and a description to post. With no parts yet, Leve finds the best ones first." />
+                    <Button x:Name="TikTokButton" Content="Make TikToks" Style="{StaticResource GoldButton}" Click="TikToks_Click" />
+                    <ItemsControl x:Name="TikTokList" Focusable="False" Margin="0,8,0,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,6,0,4">
+                                    <Button DockPanel.Dock="Right" Content="Copy" Style="{StaticResource LinkButton}" VerticalAlignment="Top" Margin="10,0,0,0" Click="CopyDescription_Click" ToolTip="Copy the description" />
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding Title}" Style="{StaticResource Strong}" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Description}" Style="{StaticResource Small}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
                 <StackPanel x:Name="Side" IsEnabled="False">
                     <TextBlock Text="Parts to keep" Style="{StaticResource H2}" />
                     <TextBlock x:Name="PartsNote" Style="{StaticResource Small}" Margin="0,0,0,10" />

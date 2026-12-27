@@ -127,8 +127,20 @@ internal static class SelfCheck
         // The next question tells Claude about it.
         await editor.FindBestAsync().WaitAsync(TimeSpan.FromMinutes(2));
         Must(File.ReadAllText(Environment.GetEnvironmentVariable("STAND_IN_LOG")!).Contains("They took out (you gave it 7): Shootout"), "What was learned wasn't used.");
+
+        step("making TikToks");
+        await editor.MakeTikToksAsync().WaitAsync(TimeSpan.FromMinutes(4));
+        var made = editor.TikTokList.Items.OfType<MadeTikTok>().ToList();
+        Must(made.Count == 1, $"No TikTok made: {editor.Status.Text}");
+        var tall = await Leve.Core.Compressor.Find(AppContext.BaseDirectory).ProbeAsync(made[0].File);
+        Must(tall is { Width: 1080, Height: 1920, AudioChannels: 2, Duration: > 19.5 and < 20.5 }, $"Expected a tall video of 20 seconds, got {tall}.");
+        Must(File.ReadAllText(Path.Combine(Path.GetDirectoryName(made[0].File)!, "Descriptions.txt")).Contains(made[0].Description), "The descriptions weren't saved.");
+        await Task.Delay(300);
+        Picture(editor.Root, Path.Combine(pictures, "9-tiktoks.png"));
+        using (var frame = System.Diagnostics.Process.Start(Path.Combine(AppContext.BaseDirectory, "ffmpeg.exe"), ["-y", "-loglevel", "error", "-ss", "2", "-i", made[0].File, "-frames:v", "1", Path.Combine(pictures, "10-tiktok.png")]))
+            await frame.WaitForExitAsync().WaitAsync(TimeSpan.FromMinutes(1));
         editor.Close();
-        return $"best parts found ({sent["pictures"]} sheets, words heard), changed, saved and learned from";
+        return $"TikTok made ({tall.Width}x{tall.Height}), best parts found ({sent["pictures"]} sheets, words heard), changed, saved and learned from";
     }
 
     /// <summary>Every text that is on the window.</summary>

@@ -45,7 +45,7 @@ public sealed class BestParts(Compressor tools, Claude claude, string voiceDetec
             void Tell() => progress?.Report(new(stage, 0.7 * (heardSoFar + seenSoFar) / 2));
             // If one of the two fails, the other stops as well.
             using var both = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-            var hearing = Task.Run(() => HearAsync(source, info, duration, (s, p) => { (stage, heardSoFar) = (s, p); Tell(); }, both.Token), CancellationToken.None);
+            var hearing = Task.Run(() => HearAsync(source, info, [new Part(0, duration)], (s, p) => { (stage, heardSoFar) = (s, p); Tell(); }, both.Token), CancellationToken.None);
             var every = duration < 600 ? 2.0 : 5.0;
             var looking = Task.Run(() => LookAsync(source, info, work, every, p => { seenSoFar = p; Tell(); }, both.Token), CancellationToken.None);
             var first = await Task.WhenAny(hearing, looking);
@@ -74,7 +74,7 @@ public sealed class BestParts(Compressor tools, Claude claude, string voiceDetec
             var edges = taste.Edges();
             var picks = Pick(moments, duration, minutes, heard.Words, edges);
             progress?.Report(new("Done", 1));
-            return new Find(Taste.IdOf(source), Path.GetFileName(source), duration, moments, picks, edges.Start, edges.End);
+            return new Find(Taste.IdOf(source), Path.GetFileName(source), duration, moments, picks, edges.Start, edges.End, heard.Words);
         }
         finally
         {
@@ -85,7 +85,7 @@ public sealed class BestParts(Compressor tools, Claude claude, string voiceDetec
 
     // ---- Listening ----
 
-    private async Task<Heard> HearAsync(string source, VideoInfo info, double duration, Action<string, double> tell, CancellationToken cancel)
+    internal async Task<Heard> HearAsync(string source, VideoInfo info, IReadOnlyList<Part> parts, Action<string, double> tell, CancellationToken cancel)
     {
         if (info.AudioChannels == 0) { tell("Looking…", 1); return Heard.Nothing; }
         using var engine = await EngineAsync(tell, cancel);
@@ -94,34 +94,39 @@ public sealed class BestParts(Compressor tools, Claude claude, string voiceDetec
         const int rate = Transcriber.SampleRate;
         var words = new List<Said>();
         var levels = new List<double>();
-        using var process = tools.StartReading(["-i", source, "-map", "0:a:0", "-f", "f32le", "-ar", $"{rate}", "-ac", "1"]);
-        using var stop = cancel.Register(() => Compressor.Kill(process));
-        var stream = process.StandardOutput.BaseStream;
         // Five minutes at a time: an hour in one go would take a lot of memory.
         var bytes = new byte[300 * rate * 4];
-        for (double start = 0; ; start += 300)
+        double before = 0, total = parts.Sum(p => p.Length);
+        foreach (var part in parts)
         {
-            var got = stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false) / 4;
-            cancel.ThrowIfCancellationRequested();
-            if (got == 0) break;
-            var samples = MemoryMarshal.Cast<byte, float>(bytes.AsSpan(0, got * 4)).ToArray();
-            for (var i = 0; i < got; i += LoudnessStep * rate)
+            using var process = tools.StartReading(["-ss", FormattableString.Invariant($"{part.From:0.###}"), "-t", FormattableString.Invariant($"{part.Length:0.###}"), "-i", source, "-map", "0:a:0", "-f", "f32le", "-ar", $"{rate}", "-ac", "1"]);
+            using var stop = cancel.Register(() => Compressor.Kill(process));
+            var stream = process.StandardOutput.BaseStream;
+            for (var start = part.From; ; start += 300)
             {
-                double sum = 0;
-                var end = Math.Min(got, i + LoudnessStep * rate);
-                for (var j = i; j < end; j++) sum += samples[j] * samples[j];
-                levels.Add(10 * Math.Log10(sum / (end - i) + 1e-7));
-            }
-            if (engine is not null)
-                foreach (var (from, to) in finder!.Find(samples))
+                var got = stream.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false) / 4;
+                cancel.ThrowIfCancellationRequested();
+                if (got == 0) break;
+                var samples = MemoryMarshal.Cast<byte, float>(bytes.AsSpan(0, got * 4)).ToArray();
+                for (var i = 0; i < got; i += LoudnessStep * rate)
                 {
-                    cancel.ThrowIfCancellationRequested();
-                    var text = engine.Transcribe(samples[from..to]);
-                    if (text.Any(char.IsLetter)) words.Add(new Said(start + (double)from / rate, start + (double)to / rate, text));
-                    tell("Listening and looking…", Math.Min(1, (start + (double)to / rate) / duration));
+                    double sum = 0;
+                    var end = Math.Min(got, i + LoudnessStep * rate);
+                    for (var j = i; j < end; j++) sum += samples[j] * samples[j];
+                    levels.Add(10 * Math.Log10(sum / (end - i) + 1e-7));
                 }
-            tell("Listening and looking…", Math.Min(1, (start + 300) / duration));
-            if (got < bytes.Length / 4) break;
+                if (engine is not null)
+                    foreach (var (from, to) in finder!.Find(samples))
+                    {
+                        cancel.ThrowIfCancellationRequested();
+                        var text = engine.Transcribe(samples[from..to]);
+                        if (text.Any(char.IsLetter)) words.Add(new Said(start + (double)from / rate, start + (double)to / rate, text));
+                        tell("Listening and looking…", Math.Min(1, (before + start - part.From + (double)to / rate) / total));
+                    }
+                tell("Listening and looking…", Math.Min(1, (before + start - part.From + 300) / total));
+                if (got < bytes.Length / 4) break;
+            }
+            before += part.Length;
         }
         tell("Looking…", 1);
         return new Heard(words, Relative(levels));
@@ -147,7 +152,7 @@ public sealed class BestParts(Compressor tools, Claude claude, string voiceDetec
     }
 
     /// <summary>Progress straight away on the same thread; <see cref="Progress{T}"/> could deliver late and out of order.</summary>
-    private sealed class Direct<T>(Action<T> tell) : IProgress<T>
+    internal sealed class Direct<T>(Action<T> tell) : IProgress<T>
     {
         public void Report(T value) => tell(value);
     }
@@ -167,16 +172,26 @@ public sealed class BestParts(Compressor tools, Claude claude, string voiceDetec
     private async Task<IReadOnlyList<string>> LookAsync(string source, VideoInfo info, string work, double every, Action<double> tell, CancellationToken cancel)
     {
         // Relative to the work folder: a Windows path's colon would break the filter.
-        using (var font = typeof(BestParts).Assembly.GetManifestResourceStream("Leve.Core.Inter.ttf")!)
-        using (var to = File.Create(Path.Combine(work, "time.ttf"))) await font.CopyToAsync(to, cancel);
+        WriteResource("Leve.Core.Inter.ttf", Path.Combine(work, "time.ttf"));
         // Decoding only the whole pictures (keyframes) is many times quicker, when there are enough of them.
         List<string> quick = every >= 5 && await tools.HasFrequentKeyframesAsync(source, info, cancel) ? ["-skip_frame", "nokey"] : [];
         var filter = "scale=320:320:force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,format=yuv420p,"
-            + @"drawtext=fontfile=time.ttf:text='%{pts\:gmtime\:0\:%H\\\:%M\\\:%S}':fontsize=22:fontcolor=white:box=1:boxcolor=black:boxborderw=4:x=4:y=4,"
+            + Stamp(0) + ","
             + FormattableString.Invariant($"fps=1/{every}:start_time=0:round=down,tile={Across}x{Across}");
         await tools.RunAsync([.. quick, "-i", source, "-map", $"0:{info.Index}", "-vf", filter, "-q:v", "4", "-fps_mode", "passthrough", "sheet-%04d.jpg"],
             work, info.Duration, 0, 1, new Direct<double>(tell), cancel);
         return Directory.GetFiles(work, "sheet-*.jpg").Order(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>The filter that writes the time in the recording on a picture. The font is beside it: a Windows path's colon would break the filter.</summary>
+    internal static string Stamp(double startsAt) => @"drawtext=fontfile=time.ttf:text='%{pts\:gmtime\:" + FormattableString.Invariant($"{startsAt:0.###}")
+        + @"\:%H\\\:%M\\\:%S}':fontsize=22:fontcolor=white:box=1:boxcolor=black:boxborderw=4:x=4:y=4";
+
+    internal static void WriteResource(string name, string file)
+    {
+        using var from = typeof(BestParts).Assembly.GetManifestResourceStream(name)!;
+        using var to = File.Create(file);
+        from.CopyTo(to);
     }
 
     // ---- Asking ----

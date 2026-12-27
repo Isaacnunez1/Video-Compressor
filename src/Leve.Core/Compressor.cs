@@ -104,6 +104,36 @@ public sealed class Compressor(string ffmpeg = "ffmpeg", string ffprobe = "ffpro
             Path.GetDirectoryName(partial)!, After(info, edit).Duration, 0, 1, progress, cancel));
     }
 
+    /// <summary>
+    /// Makes a tall 1080 x 1920 video of the parts: the middle of the picture large, over a blurred dark copy that fills the frame, with text on it.
+    /// </summary>
+    /// <param name="subtitles">The text, in the ASS format.</param>
+    /// <param name="brighten">Lifts footage that is hard to see on a phone.</param>
+    internal async Task MakeTallAsync(string source, string output, Edit edit, string subtitles, bool brighten, IProgress<double>? progress, CancellationToken cancel)
+    {
+        (source, var info, edit) = await PrepareAsync(source, output, edit, cancel);
+        var result = After(info, edit);
+        var first = Filter(info, new Options(), edit.Crop, 1080) + ",fps=30" + (brighten ? ",curves=all='0/0 0.12/0.2 0.4/0.55 1/1'" : "");
+        // A recording that is tall already fills the frame.
+        var look = result.Width * 1.3 <= result.Height
+            ? first + ",scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,setsar=1"
+            : first + ",split[front][back];[back]scale=270:480:force_original_aspect_ratio=increase,crop=270:480,gblur=sigma=14,eq=brightness=-0.12,scale=1080:1920,setsar=1[behind];"
+                + "[front]crop=w='min(iw,ih*10/9)':h=ih,scale=1080:-2:flags=lanczos,unsharp=5:5:0.4,setsar=1[large];[behind][large]overlay=x=0:y=440+(972-h)/2";
+        look += ",ass=text.ass:fontsdir=fonts,format=yuv420p";
+        await IntoAsync(output, async partial =>
+        {
+            var work = Path.GetDirectoryName(partial)!;
+            await File.WriteAllTextAsync(Path.Combine(work, "text.ass"), subtitles, cancel);
+            Directory.CreateDirectory(Path.Combine(work, "fonts"));
+            Best.BestParts.WriteResource("Leve.Core.InterExtraBold.ttf", Path.Combine(work, "fonts", "InterExtraBold.ttf"));
+            var sound = info.AudioChannels > 0;
+            List<string> how = ["-c:v", "libx264", "-preset", "medium", "-crf", "18", "-r", "30"];
+            if (sound) how.AddRange(["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]);
+            await RunAsync([.. Read(source, info, edit, look, sound, "acompressor=threshold=-30dB:ratio=3:attack=5:release=200:makeup=4,loudnorm=I=-15:TP=-1.5:LRA=11"), .. how, "-movflags", "+faststart", partial],
+                work, result.Duration, 0, 1, progress, cancel);
+        });
+    }
+
     private async Task<(string Source, VideoInfo Info, Edit Edit)> PrepareAsync(string source, string output, Edit? edit, CancellationToken cancel)
     {
         if (File.Exists(output)) throw new CompressException("There is already a file with that name.");
@@ -127,7 +157,7 @@ public sealed class Compressor(string ffmpeg = "ffmpeg", string ffprobe = "ffpro
 
     /// <summary>The arguments that open the video, take the parts to keep, join them and pick the streams for the output.</summary>
     /// <param name="look">The filter for the picture; null leaves the picture out.</param>
-    private static List<string> Read(string source, VideoInfo info, Edit edit, string? look, bool sound)
+    private static List<string> Read(string source, VideoInfo info, Edit edit, string? look, bool sound, string soundLook = "anull")
     {
         List<string> arguments = [];
         // Each part is opened by itself, starting there: what is skipped is never decoded.
@@ -139,14 +169,16 @@ public sealed class Compressor(string ffmpeg = "ffmpeg", string ffprobe = "ffpro
         string picture = $"[0:{info.Index}]", audio = "[0:a:0]", join = "";
         if (count > 1)
         {
-            join = string.Concat(Enumerable.Range(0, count).Select(i => (look is null ? "" : $"[{i}:{info.Index}]") + (sound ? $"[{i}:a:0]" : "")))
+            // A moment's fade at each end of the sound, or the joins would click.
+            if (sound) join = string.Concat(edit.Parts.Select((p, i) => Say($"[{i}:a:0]afade=t=in:d=0.03,afade=t=out:st={Math.Max(p.Length - 0.03, 0):0.###}:d=0.03[a{i}];")));
+            join += string.Concat(Enumerable.Range(0, count).Select(i => (look is null ? "" : $"[{i}:{info.Index}]") + (sound ? $"[a{i}]" : "")))
                 + $"concat=n={count}:v={(look is null ? 0 : 1)}:a={(sound ? 1 : 0)}" + (look is null ? "" : "[v]") + (sound ? "[a]" : "") + ";";
             (picture, audio) = ("[v]", "[a]");
         }
         arguments.AddRange(["-filter_complex", join + string.Join(";", new[]
         {
             look is null ? null : $"{picture}{look}[picture]",
-            sound ? $"{audio}anull[sound]" : null,
+            sound ? $"{audio}{soundLook}[sound]" : null,
         }.OfType<string>())]);
         if (look is not null) arguments.AddRange(["-map", "[picture]"]);
         if (sound) arguments.AddRange(["-map", "[sound]"]);
