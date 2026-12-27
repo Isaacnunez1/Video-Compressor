@@ -16,3 +16,17 @@ Cormorant Garamond and Inter (fonts)
 
 NAudio by Mark Heath and contributors
   Licence: MIT. https://github.com/naudio/NAudio
+
+sherpa-onnx (speech recognition and voice detection), with ONNX Runtime
+  Licence: Apache 2.0 (sherpa-onnx) and MIT (ONNX Runtime).
+  https://github.com/k2-fsa/sherpa-onnx   https://github.com/microsoft/onnxruntime
+
+Silero VAD (voice detection model, silero_vad.onnx)
+  Licence: MIT. https://github.com/snakers4/silero-vad
+
+SharpZipLib
+  Licence: MIT. https://github.com/icsharpcode/SharpZipLib
+
+Downloaded the first time Leve looks for the best parts, unless Dilo has it already:
+NVIDIA Parakeet TDT 0.6B v2 (speech recognition model), converted for sherpa-onnx by the Next-gen Kaldi team
+  Licence: CC-BY-4.0. https://huggingface.co/nvidia/parakeet-tdt-0.6b-v2

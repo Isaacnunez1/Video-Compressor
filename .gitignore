@@ -8,3 +8,4 @@ ffmpeg/
 *.user
 .vs/
 TestResults/
+build/third-party/silero_vad.onnx

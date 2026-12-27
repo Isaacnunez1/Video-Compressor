@@ -4,7 +4,7 @@ using System.Windows.Media.Imaging;
 
 namespace Leve.App;
 
-/// <summary>Used by the build: Leve.exe --check VIDEO PICTURES-FOLDER RESULT-FILE. Compresses the video through the real window and pictures it.</summary>
+/// <summary>Used by the build: Leve.exe --check VIDEO PICTURES-FOLDER RESULT-FILE PLAY-VIDEO. Compresses the video through the real window and pictures it.</summary>
 internal static class SelfCheck
 {
     public static bool Running { get; private set; }
@@ -41,7 +41,8 @@ internal static class SelfCheck
             if (size is < 1_000_000 or > 2_000_000) throw new InvalidOperationException($"Asked for under 2 MB, got {size} bytes.");
             if (second.State != VideoState.Failed) throw new InvalidOperationException($"A text file was taken for a video: {second.Note}");
             var edited = await CheckEditorAsync(window, video, pictures);
-            File.WriteAllText(result, $"OK: {first.Note} / {second.Note} / {edited}");
+            var best = await CheckBestPartsAsync(window, args[3], pictures);
+            File.WriteAllText(result, $"OK: {first.Note} / {second.Note} / {edited} / {best}");
             code = 0;
         }
         catch (Exception e)
@@ -78,6 +79,45 @@ internal static class SelfCheck
         if (!editor.Saved!.EndsWith("-sound.mp3")) throw new InvalidOperationException($"No sound saved: {editor.Status.Text}");
         editor.Close();
         return $"played to {played:0.0} s, cut to {info.Duration:0.0} s, {info.Width}x{info.Height}, {Path.GetFileName(editor.Saved)}";
+    }
+
+    /// <summary>
+    /// Finds the best parts of a minute of play with a stand-in for Claude (tests/Leve.Core.Tests/claude-stand-in.py) and the real
+    /// speech recognition, changes them as a person would, saves, and checks that Leve learned from it.
+    /// </summary>
+    private static async Task<string> CheckBestPartsAsync(MainWindow window, string video, string pictures)
+    {
+        static void Must(bool so, string what) { if (!so) throw new InvalidOperationException(what); }
+        var editor = window.OpenEditor(video);
+        await editor.Opened.WaitAsync(TimeSpan.FromSeconds(60));
+        editor.Wishes.Text = "Police chases, big fights and funny deaths. No menus or walking around.";
+        await editor.FindBestAsync().WaitAsync(TimeSpan.FromMinutes(4));
+        Must(editor.Parts.Select(p => p.From + "-" + p.To).SequenceEqual(["0:10-0:20", "0:40-0:50"]), $"Unexpected picks ({editor.Status.Text}): {string.Join(", ", editor.Parts.Select(p => p.From + "-" + p.To))}");
+        var sent = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(Environment.GetEnvironmentVariable("STAND_IN_LOG")!))!;
+        var text = sent["text"]!.ToString();
+        Must(text.Contains("police", StringComparison.OrdinalIgnoreCase) && text.IndexOf("What was said", StringComparison.Ordinal) is var at && text.IndexOf("police", at, StringComparison.OrdinalIgnoreCase) > 0, $"The words weren't heard: {text}");
+        editor.Player!.Show(12);
+        await Task.Delay(1200);
+        Picture(editor.Root, Path.Combine(pictures, "6-best-parts.png"));
+
+        editor.Parts.RemoveAt(1);
+        editor.PutBack(editor.LeftOutList.Items.OfType<LeftOut>().First(l => l.Moment.From == 20));
+        editor.SideScroll.ScrollToEnd();
+        await Task.Delay(300);
+        Picture(editor.Root, Path.Combine(pictures, "7-left-out.png"));
+        await editor.SaveAsync(soundOnly: false).WaitAsync(TimeSpan.FromMinutes(2));
+        Must(editor.Saved is not null, $"Not saved: {editor.Status.Text}");
+        editor.SideScroll.ScrollToTop();
+        await Task.Delay(300);
+        Picture(editor.Root, Path.Combine(pictures, "8-learned.png"));
+        var changes = Leve.Core.Best.Taste.Load().Lessons.Single().Changes;
+        Must(changes.Any(c => c.Kind == Leve.Core.Best.ChangeKind.TookOut && c.What.StartsWith("Shootout")) && changes.Any(c => c.Kind == Leve.Core.Best.ChangeKind.PutBack && c.What.StartsWith("Walks")), "Nothing was learned.");
+
+        // The next question tells Claude about it.
+        await editor.FindBestAsync().WaitAsync(TimeSpan.FromMinutes(2));
+        Must(File.ReadAllText(Environment.GetEnvironmentVariable("STAND_IN_LOG")!).Contains("They took out (you gave it 7): Shootout"), "What was learned wasn't used.");
+        editor.Close();
+        return $"best parts found ({sent["pictures"]} sheets, words heard), changed, saved and learned from";
     }
 
     private static void Picture(FrameworkElement root, string file)

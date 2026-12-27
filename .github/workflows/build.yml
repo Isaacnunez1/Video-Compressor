@@ -36,6 +36,14 @@ jobs:
           Copy-Item unzipped/*/bin/ffmpeg.exe, unzipped/*/bin/ffprobe.exe ffmpeg
           Copy-Item unzipped/*/LICENSE ffmpeg/ffmpeg-LICENSE.txt
 
+      - name: Fetch the voice detector (checksum-pinned)
+        shell: pwsh
+        run: |
+          $file = 'build/third-party/silero_vad.onnx'
+          Invoke-WebRequest 'https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx' -OutFile $file
+          $got = (Get-FileHash $file -Algorithm SHA256).Hash
+          if ($got -ne '9e2449e1087496d8d4caba907f23e0bd3f78d91fa552479bb9c23ac09cbb1fd6') { throw "Voice detector checksum mismatch: $got" }
+
       - name: Test (real videos, with the ffmpeg that ships)
         env:
           LEVE_FFMPEG: ${{ github.workspace }}\ffmpeg
@@ -62,11 +70,27 @@ jobs:
 
       - name: Install, compress a video, update, uninstall
         shell: pwsh
-        timeout-minutes: 12
+        timeout-minutes: 16
+        env:
+          # The check finds best parts with a stand-in for Claude and a small speech engine that Leve downloads by itself.
+          LEVE_HOME: ${{ runner.temp }}\leve-home
+          LEVE_CLAUDE: ${{ github.workspace }}\tests\Leve.Core.Tests\claude-stand-in.py
+          LEVE_ENGINE: whisper-tiny
+          STAND_IN_LOG: ${{ runner.temp }}\sent.json
         run: |
           $video = Join-Path $env:RUNNER_TEMP 'Beach day.mp4'
           ffmpeg/ffmpeg.exe -y -loglevel error -f lavfi -i "testsrc2=size=1920x1080:rate=30:duration=15,noise=alls=10:allf=t" -f lavfi -i "sine=duration=15" -c:v libx264 -preset ultrafast -crf 18 -pix_fmt yuv420p -c:a aac $video
-          ./build/installer-test.ps1 -Setup "installer-out/Leve-Setup-$env:VERSION.exe" -Video $video
+          # A minute of play in which someone talks, by Windows' own voice.
+          $voice = Join-Path $env:RUNNER_TEMP 'voice.wav'
+          Add-Type -AssemblyName System.Speech
+          $speaker = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $speaker.SetOutputToWaveFile($voice)
+          $speaker.Speak('Watch this. The police are chasing me, and I am going to crash into that truck.')
+          $speaker.Dispose()
+          $play = Join-Path $env:RUNNER_TEMP 'Night drive.mp4'
+          ffmpeg/ffmpeg.exe -y -loglevel error -f lavfi -i "testsrc2=size=1280x720:rate=30:duration=60" -i $voice -filter_complex "[1:a]adelay=11000:all=1,apad[a]" -map 0:v -map "[a]" -t 60 -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac $play
+          if ($LASTEXITCODE -ne 0) { throw 'The test video was not made.' }
+          ./build/installer-test.ps1 -Setup "installer-out/Leve-Setup-$env:VERSION.exe" -Video $video -Play $play
 
       - uses: actions/upload-artifact@v4
         if: always()
@@ -83,7 +107,7 @@ jobs:
           MESSAGE: ${{ github.event.head_commit.message }}
         run: |
           $title = ($env:MESSAGE -split "`n")[0].Trim()
-          gh release create "v$env:VERSION" "installer-out/Leve-Setup-$env:VERSION.exe" --title "Leve by Noctera $env:VERSION · $title" --notes "Make videos lighter, keep only the parts you want, crop them, or save just the sound. Download Leve-Setup-$env:VERSION.exe and open it." --target "$env:GITHUB_SHA"
+          gh release create "v$env:VERSION" "installer-out/Leve-Setup-$env:VERSION.exe" --title "Leve by Noctera $env:VERSION · $title" --notes "Make videos lighter, let Claude find the best parts or pick them yourself, crop them, or save just the sound. Download Leve-Setup-$env:VERSION.exe and open it." --target "$env:GITHUB_SHA"
           if ($LASTEXITCODE -ne 0) { throw 'The release was not published.' }
 
       # The latest screenshots also go to the ci-screenshots branch, to review the look.

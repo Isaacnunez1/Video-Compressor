@@ -16,6 +16,10 @@ public sealed class PartRow : INotifyPropertyChanged
     public string From { get => _from; set { _from = value; PropertyChanged?.Invoke(this, new(nameof(From))); } }
     public string To { get => _to; set { _to = value; PropertyChanged?.Invoke(this, new(nameof(To))); } }
 
+    /// <summary>What happens in it, when Claude picked it.</summary>
+    public string What { get; init; } = "";
+    public bool HasWhat => What.Length > 0;
+
     /// <summary>The part, or null while the times don't make one.</summary>
     public Part? Read() => Times.Parse(From) is { } from && Times.Parse(To) is { } to && to > from ? new Part(from, to) : null;
 }
@@ -80,8 +84,10 @@ public partial class EditorWindow : Window
         Controls.IsEnabled = Side.IsEnabled = SaveButton.IsEnabled = true;
         SoundButton.IsEnabled = _info.AudioChannels > 0;
         Status.Text = "Play to where a part should start, and press the gold button. Press it again where it ends.";
+        Best.IsEnabled = true;
         Refresh();
         _player.Show(0);
+        await PrepareBestAsync();
     }
 
     // ---- Moving and playing ----
@@ -133,7 +139,7 @@ public partial class EditorWindow : Window
         switch (e.Key)
         {
             case Key.Space when Keyboard.FocusedElement is not System.Windows.Controls.Primitives.ButtonBase: PlayOrStop(); break;
-            case Key.K when Controls.IsEnabled: Mark(); break;
+            case Key.K when Controls.IsEnabled && MarkButton.IsEnabled: Mark(); break;
             case Key.Left when Keyboard.FocusedElement is not RadioButton: Go(_player.Position - step); break;
             case Key.Right when Keyboard.FocusedElement is not RadioButton: Go(_player.Position + step); break;
             default: return;
@@ -166,11 +172,13 @@ public partial class EditorWindow : Window
 
     private void AddPart_Click(object sender, RoutedEventArgs e) => AddPart("", "");
 
-    public void AddPart(string from, string to)
+    public void AddPart(string from, string to, string what = "")
     {
-        var row = new PartRow { From = from, To = to };
+        var row = new PartRow { From = from, To = to, What = what };
         row.PropertyChanged += (_, _) => Refresh();
-        Parts.Add(row);
+        // In the order they happen; an empty one goes last.
+        var place = row.Read() is { } part ? Parts.TakeWhile(p => p.Read() is not { } other || other.From <= part.From).Count() : Parts.Count;
+        Parts.Insert(place, row);
     }
 
     private void RemovePart_Click(object sender, RoutedEventArgs e)
@@ -184,6 +192,7 @@ public partial class EditorWindow : Window
         Line.Parts = kept;
         Line.Started = _started;
         Line.InvalidateVisual();
+        ShowLeftOut(kept);
         MarkButton.Content = _started is null ? "Start a part here" : "End the part here";
         ResultButton.IsEnabled = kept.Count > 0;
         PartsNote.Text = kept.Count == 0 ? "All of it, until you pick some. Times are minutes:seconds, like 1:30."
@@ -222,9 +231,9 @@ public partial class EditorWindow : Window
 
     private async void SaveSound_Click(object sender, RoutedEventArgs e) => await SaveAsync(soundOnly: true);
 
-    public async Task SaveAsync(bool soundOnly)
+    public async Task SaveAsync(bool soundOnly, bool learn = true)
     {
-        if (_saving is not null || _info is null) return;
+        if (_saving is not null || _finding is not null || _info is null) return;
         if (Parts.FirstOrDefault(p => p.Read() is null) is { } bad)
         {
             Status.Text = bad.From.Trim() == "" && bad.To.Trim() == "" ? "Fill in or remove the empty part first."
@@ -257,6 +266,7 @@ public partial class EditorWindow : Window
         _result = null;
         using var stop = _saving = new CancellationTokenSource();
         Side.IsEnabled = Controls.IsEnabled = _crop.IsEnabled = SoundButton.IsEnabled = false;
+        Best.IsEnabled = false;
         SaveButton.Content = "Stop";
         ShowButton.Visibility = Visibility.Collapsed;
         Progress.Value = 0;
@@ -272,7 +282,8 @@ public partial class EditorWindow : Window
                 : _compressor.CompressAsync(Source, output, options, progress, stop.Token, edit));
             _saved = output;
             ShowButton.Visibility = Visibility.Visible;
-            Status.Text = $"Saved beside the original as {Path.GetFileName(output)} ({QueuedVideo.Size(new FileInfo(output).Length)}).";
+            Status.Text = $"Saved beside the original as {Path.GetFileName(output)} ({QueuedVideo.Size(new FileInfo(output).Length)})."
+                + (learn && Learn(Kept()) ? " Leve will remember what you changed." : "");
         }
         catch (OperationCanceledException) { Status.Text = "Stopped. Nothing was saved."; }
         catch (Exception x) when (x is CompressException or IOException or UnauthorizedAccessException) { Status.Text = x.Message; }
@@ -280,6 +291,8 @@ public partial class EditorWindow : Window
         {
             MainWindow.SetThreadExecutionState(0x80000000);
             _saving = null;
+            Best.IsEnabled = true;
+            ShowBest();
             Side.IsEnabled = Controls.IsEnabled = _crop.IsEnabled = true;
             SoundButton.IsEnabled = _info.AudioChannels > 0;
             SaveButton.Content = "Save video";
@@ -301,6 +314,7 @@ public partial class EditorWindow : Window
             return;
         }
         _saving?.Cancel();
+        _finding?.Cancel();
         _closed = true;
     }
 }

@@ -7,4 +7,14 @@
     <ImplicitUsings>enable</ImplicitUsings>
   </PropertyGroup>
 
+  <ItemGroup>
+    <!-- Local speech recognition (Parakeet) and voice detection (Silero), on the PC. Apache-2.0. The same as in Dilo. -->
+    <PackageReference Include="org.k2fsa.sherpa.onnx" Version="2.0.4" />
+    <!-- Unpacks the speech engine's .tar.bz2 download. MIT. -->
+    <PackageReference Include="SharpZipLib" Version="1.4.2" />
+    <!-- Writes the time on the pictures that Claude looks at. -->
+    <EmbeddedResource Include="..\Leve.App\Assets\Fonts\Inter-500.ttf" LogicalName="Leve.Core.Inter.ttf" />
+    <InternalsVisibleTo Include="Leve.Core.Tests" />
+  </ItemGroup>
+
 </Project>

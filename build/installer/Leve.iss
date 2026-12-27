@@ -55,6 +55,7 @@ Name: "desktopicon"; Description: "Add a desktop shortcut"
 [Files]
 Source: "{#SourceDir}\Leve.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\*.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\silero_vad.onnx"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\ffmpeg.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\ffprobe.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\ffmpeg-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
@@ -66,6 +67,10 @@ Name: "{userprograms}\Leve"; Filename: "{app}\Leve.exe"
 Name: "{userdesktop}\Leve"; Filename: "{app}\Leve.exe"; Tasks: desktopicon
 ; Right-click a video, Send to, Leve.
 Name: "{usersendto}\Leve"; Filename: "{app}\Leve.exe"
+
+; Uninstalling takes the large speech download away. What Leve learned stays, for if it comes back.
+[UninstallDelete]
+Type: filesandordirs; Name: "{localappdata}\Noctera\Leve\engines"
 
 [Run]
 Filename: "{app}\Leve.exe"; Description: "Open Leve"; Flags: nowait postinstall skipifsilent

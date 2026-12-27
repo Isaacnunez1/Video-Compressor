@@ -27,6 +27,8 @@
     <Resource Include="Assets\Fonts\*.ttf" />
     <Resource Include="Assets\Leve.ico" />
     <Resource Include="Assets\Leve.png" />
+    <!-- Silero voice detection (MIT, 0.6 MB): finds where someone is talking. CI downloads it, checksum-pinned. -->
+    <None Include="..\..\build\third-party\silero_vad.onnx" Link="silero_vad.onnx" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" Condition="Exists('..\..\build\third-party\silero_vad.onnx')" />
     <Using Include="System.IO" />
     <Using Include="System.Net.Http" />
   </ItemGroup>

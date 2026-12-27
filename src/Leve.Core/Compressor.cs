@@ -179,6 +179,17 @@ public sealed class Compressor(string ffmpeg = "ffmpeg", string ffprobe = "ffpro
         }
     }
 
+    /// <summary>Whether whole pictures (keyframes) come at least every ten seconds, so looking only at those is enough.</summary>
+    internal async Task<bool> HasFrequentKeyframesAsync(string source, VideoInfo info, CancellationToken cancel)
+    {
+        using var process = Start(ffprobe, ["-v", "quiet", "-select_streams", $"{info.Index}", "-read_intervals", "%+60", "-show_entries", "packet=flags", "-of", "csv=p=0", source], null);
+        using var stop = cancel.Register(() => Kill(process));
+        var keys = 0;
+        while (await process.StandardOutput.ReadLineAsync(CancellationToken.None) is { } line) if (line.StartsWith('K')) keys++;
+        cancel.ThrowIfCancellationRequested();
+        return keys >= Math.Min(info.Duration ?? 60, 60) / 10;
+    }
+
     /// <summary>Starts ffmpeg writing raw pictures or sound to its output, for playing in the editor.</summary>
     public Process StartReading(IEnumerable<string> arguments) => Start(ffmpeg, ["-nostdin", "-loglevel", "quiet", .. arguments, "pipe:1"], null);
 
@@ -209,7 +220,7 @@ public sealed class Compressor(string ffmpeg = "ffmpeg", string ffprobe = "ffpro
             + "zscale=p=bt709,tonemap=hable:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
     }
 
-    private async Task RunAsync(IEnumerable<string> arguments, string folder, double? duration, double from, double share, IProgress<double>? progress, CancellationToken cancel)
+    internal async Task RunAsync(IEnumerable<string> arguments, string folder, double? duration, double from, double share, IProgress<double>? progress, CancellationToken cancel)
     {
         cancel.ThrowIfCancellationRequested();
         using var process = Start(ffmpeg, ["-y", "-nostdin", "-hide_banner", "-loglevel", "error", "-nostats", "-progress", "pipe:1", .. arguments], folder);
@@ -239,7 +250,7 @@ public sealed class Compressor(string ffmpeg = "ffmpeg", string ffprobe = "ffpro
         if (process.ExitCode != 0)
             throw new CompressException(full
                 ? "The disk is full. Free up some space and try again."
-                : $"This video couldn't be compressed ({(problem.Length > 0 ? problem : $"ffmpeg code {process.ExitCode}")}).");
+                : $"Leve couldn't get through this video ({(problem.Length > 0 ? problem : $"ffmpeg code {process.ExitCode}")}).");
         progress?.Report(from + share);
     }
 

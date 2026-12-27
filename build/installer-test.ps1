@@ -1,6 +1,6 @@
 # Installs Leve quietly, compresses a video with the installed copy, updates over a running Leve, and uninstalls.
 # Fails on the first thing that isn't as it should be.
-param([Parameter(Mandatory)] [string] $Setup, [Parameter(Mandatory)] [string] $Video)
+param([Parameter(Mandatory)] [string] $Setup, [Parameter(Mandatory)] [string] $Video, [Parameter(Mandatory)] [string] $Play)
 $ErrorActionPreference = 'Stop'
 $app = "$env:LOCALAPPDATA\Programs\Leve"
 
@@ -17,14 +17,14 @@ function Await($what, $test) {
 $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
 
 Run $Setup $quiet 180
-foreach ($f in "$app\Leve.exe", "$app\ffmpeg.exe", "$app\ffprobe.exe", "$app\NOTICES.txt", "$app\ffmpeg-LICENSE.txt",
+foreach ($f in "$app\Leve.exe", "$app\ffmpeg.exe", "$app\ffprobe.exe", "$app\silero_vad.onnx", "$app\NOTICES.txt", "$app\ffmpeg-LICENSE.txt",
   "$([Environment]::GetFolderPath('Programs'))\Leve.lnk", "$([Environment]::GetFolderPath('Desktop'))\Leve.lnk") {
   if (-not (Test-Path $f)) { throw "Missing after installing: $f" }
 }
 Write-Host 'OK: installed, with its shortcuts'
 
 $result = Join-Path $env:RUNNER_TEMP 'installed-check.txt'
-try { Run "$app\Leve.exe" @('--check', "`"$Video`"", "`"$env:RUNNER_TEMP\installed-pictures`"", "`"$result`"") 300 }
+try { Run "$app\Leve.exe" @('--check', "`"$Video`"", "`"$env:RUNNER_TEMP\installed-pictures`"", "`"$result`"", "`"$Play`"") 540 }
 finally { if (Test-Path $result) { Get-Content $result } }
 
 $old = Start-Process "$app\Leve.exe" -PassThru

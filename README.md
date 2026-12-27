@@ -28,6 +28,17 @@ Press **Edit** on a video in the list.
 
 The space bar plays and stops, the arrow keys move a second (with Shift, a tenth).
 
+## Finding the best parts by itself
+
+In the editor, **Find the best parts** cuts a long recording down for you. Say what you want to keep ("police chases, big fights, funny deaths"), and about how many minutes if you like.
+
+- Leve listens on your PC (speech recognition and loudness) and makes small still pictures. Those pictures, the words and the loudness go to **your own Claude account**, through Claude Code; the video itself never leaves the PC. Leve installs Claude Code and opens its sign-in if needed. If Dilo is installed, its speech engine and Claude account are used.
+- Claude describes and rates every moment, and the best ones become the parts to keep. **Left out** shows the best of the rest, to watch or put back.
+- **It learns.** When you save, Leve compares your version with its picks: what you took out, put back or shortened, and whether you like parts to start earlier or end later. It tells Claude next time. This stays in `%LOCALAPPDATA%\Noctera\Leve`; **Forget** clears it.
+- **Save by itself when it's done** skips the look before saving. Leve learns nothing from those.
+
+Speech recognition is in English.
+
 ## Building it
 
 | Where | What |
